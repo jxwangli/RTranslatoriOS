@@ -34,6 +34,8 @@
 	<string>用于与附近设备建立连接，实现多人对话翻译。</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>用于与附近设备建立连接，实现多人对话翻译。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>仅在设备内部通过本地回环地址，把系统音频广播扩展采集到的声音传给本 App 识别，不会用于访问局域网内的其他设备。</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

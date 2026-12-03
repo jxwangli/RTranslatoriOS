@@ -223,7 +223,6 @@ final class AudioSocketClient {
     }
 
     private func run() {
-        var reportedConnected = false
         while isRunning {
             let socketFD = openConnection()
             if socketFD < 0 {
@@ -231,23 +230,28 @@ final class AudioSocketClient {
                 usleep(400_000)
                 continue
             }
+            // 连接期间用户可能已经点了停止：这时直接收摊，别把 fd 留在外面。
+            guard isRunning else {
+                close(socketFD)
+                break
+            }
 
             lock.lock()
             fd = socketFD
             lock.unlock()
-            reportedConnected = true
             onConnected?()
 
             readLoop(socketFD)
 
+            // stop() 可能已经关过这个 fd 并把它置为 -1；只有还属于自己时才关闭，
+            // 否则会二次 close 一个可能已被系统复用的句柄。
             lock.lock()
-            fd = -1
+            let stillMine = fd == socketFD
+            if stillMine { fd = -1 }
             lock.unlock()
-            close(socketFD)
-            if reportedConnected {
-                reportedConnected = false
-                onDisconnected?()
-            }
+            if stillMine { close(socketFD) }
+
+            onDisconnected?()
             if !isRunning { break }
             usleep(400_000)
         }
