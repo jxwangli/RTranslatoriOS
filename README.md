@@ -168,15 +168,35 @@ sentencepiece_bpe.model
 
 ## GitHub Actions 自动编译
 
-`.github/workflows/ios.yml` 会在 `main` 分支 push 或手动触发时：
+`.github/workflows/ios.yml` 会在 `main` 分支 push 或手动触发时并行跑两个 job：
 
-1. 在 `macos-latest` runner 上下载 DeNA 预编译的 `onnxruntime.xcframework`，提取 simulator slice 静态库到 `ThirdParty/onnxruntime/`
-2. 执行 `xcodebuild`（链接 `libonnxruntime.a`）
-3. 以 Release 配置构建 iOS Simulator 版本（无需签名）
-4. 把 `RTranslatoriOS.app` 打包为 `RTranslatoriOS-Simulator.app.zip`
-5. 作为 Actions artifact 上传，可在仓库 Actions 页面下载
+1. **Simulator**：`-sdk iphonesimulator` 构建，产出 `RTranslatoriOS-Simulator.app.zip`（无需签名，解压拖进模拟器）
+2. **Device IPA**：`-sdk iphoneos` 构建 arm64 真机包，按 `Payload/RTranslatoriOS.app` 结构打包为 **`RTranslatoriOS-unsigned.ipa`**
 
-如需真机 IPA / TestFlight，需额外配置 Apple Developer 证书与 Provisioning Profile，并把构建命令改为 `archive` + `exportArchive`。
+两个 job 都会先执行 `Scripts/fetch-ort.sh <device|simulator>`，从 DeNA 预编译的 `onnxruntime.xcframework` 中取对应 slice 的静态库到 `ThirdParty/onnxruntime/`。
+
+### 已发布的预编译包
+
+https://github.com/jxwangli/RTranslatoriOS/releases
+
+- `RTranslatoriOS-unsigned.ipa`：未签名真机包，用 Sideloadly / AltStore / TrollStore 重签后安装（免费证书 7 天有效）
+- `RTranslatoriOS-Simulator.app.zip`：模拟器包
+
+### 产出已签名的 ipa
+
+未签名 ipa 无法直接双击安装，这是 iOS 的签名机制限制。要拿到可直接安装 / TestFlight 的包，在仓库 Settings → Secrets 里配置：
+
+| Secret | 说明 |
+| --- | --- |
+| `TEAM_ID` | Apple Developer Team ID（10 位） |
+| `P12_BASE64` | 导出证书 `.p12` 的 base64 |
+| `P12_PASSWORD` | 导出 p12 时设置的密码 |
+| `PROVISIONING_PROFILE_BASE64` | `.mobileprovision` 的 base64 |
+| `PROFILE_NAME` | Profile 名称（与开发者后台一致） |
+| `EXPORT_METHOD` | 可选，`development` / `ad-hoc` / `app-store`，默认 `ad-hoc` |
+| `BUNDLE_ID` | 可选，默认 `com.rtranslator.ios` |
+
+配置后 CI 会执行 `xcodebuild archive` + `exportArchive`，产出 `RTranslatoriOS-signed.ipa`，其签名有效性与设备 UDID 会在日志里打印出来。
 
 ## 仓库地址
 
