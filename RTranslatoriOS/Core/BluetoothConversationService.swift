@@ -111,7 +111,7 @@ final class BluetoothConversationService: NSObject, ObservableObject {
 
     func disconnect() {
         if let peripheral = connectedPeripheral {
-            centralManager.cancelConnection(peripheral)
+            centralManager.cancelPeripheralConnection(peripheral)
         }
         connectedPeripheral = nil
         writableCharacteristic = nil

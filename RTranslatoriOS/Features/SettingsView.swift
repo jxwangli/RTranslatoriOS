@@ -19,7 +19,7 @@ struct SettingsView: View {
                             Text(kind.displayName).tag(kind)
                         }
                     }
-                    Text("Apple 引擎可在 iOS 17.4+ 上直接运行；RTranslator ONNX 引擎需先导入模型并完成 C++ 推理层移植。")
+                    Text("Apple 引擎可在 iOS 18.0+ 上直接运行；RTranslator ONNX 引擎需先导入模型并完成 C++ 推理层移植。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

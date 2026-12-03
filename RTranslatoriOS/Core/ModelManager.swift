@@ -48,8 +48,8 @@ final class ModelManager: ObservableObject {
         let destination = modelsDirectory.appendingPathComponent(filename)
         let temporary = modelsDirectory.appendingPathComponent("\(filename).download")
 
-        var bytes = try await URLSession.shared.bytes(from: url)
-        let total = bytes.estimatedLength
+        let (bytes, response) = try await URLSession.shared.bytes(from: url)
+        let total = response.expectedContentLength
         var buffer = Data()
         var received: Int64 = 0
 

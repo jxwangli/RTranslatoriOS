@@ -13,7 +13,7 @@ final class EngineState: ObservableObject {
 
         var displayName: String {
             switch self {
-            case .apple: return "Apple 设备端翻译（iOS 17.4+）"
+            case .apple: return "Apple 设备端翻译（iOS 18.0+）"
             case .onnx: return "RTranslator ONNX 模型"
             case .mock: return "演示引擎（Mock）"
             }
@@ -22,7 +22,7 @@ final class EngineState: ObservableObject {
 
     @Published var kind: EngineKind = {
         #if canImport(Translation)
-        if #available(iOS 17.4, *) {
+        if #available(iOS 18.0, *) {
             return .apple
         }
         #endif
@@ -37,7 +37,7 @@ final class EngineState: ObservableObject {
             return ONNXTranslationEngine()
         case .apple:
             #if canImport(Translation)
-            if #available(iOS 17.4, *) {
+            if #available(iOS 18.0, *) {
                 return AppleTranslationEngine()
             }
             #endif

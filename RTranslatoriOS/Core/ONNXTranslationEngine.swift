@@ -26,8 +26,14 @@ final class ONNXTranslationEngine: TranslationEngine {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw TranslationEngineError.emptyInput }
 
-        let key = modelManager.modelKey(from: source, to: target)
-        guard modelManager.hasModel(for: source, to: target) else {
+        // ModelManager 是 @MainActor，切回主线程读取模型状态。
+        let (key, hasModel) = await MainActor.run {
+            (
+                modelManager.modelKey(from: source, to: target),
+                modelManager.hasModel(for: source, to: target)
+            )
+        }
+        guard hasModel else {
             throw TranslationEngineError.modelMissing(key)
         }
 
