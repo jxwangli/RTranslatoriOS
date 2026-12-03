@@ -74,9 +74,36 @@ RTranslatoriOS/
 
 | 引擎 | 模型体积 | 适用场景 |
 | --- | --- | --- |
-| Apple `Translation` 框架（iOS 18.0+） | 系统内置，零下载 | **默认引擎**，轻量版 ipa 约 3 MB 装完即用；iOS 26 起可用直连 session，延迟更低 |
+| Apple `Translation` 框架（iOS 18.0+） | 系统内置，零下载 | **默认引擎**，轻量版 ipa 约 3 MB 装完即用；统一走 `translationTask` 以拿到下载授权 |
 | Marian / opus-mt ONNX | 每语言对约 400 MB（int8 量化） | 想要模型可控、可换，或需要 18 以下设备时使用；需要单独导入 |
 | RTranslator NLLB ONNX | 约 1.2 GB | 需要 v2 原版的翻译质量，能接受内存开销 |
+
+## 怎么验证翻译效果
+
+**设置页 → 翻译自检 → 跑 10 句看实际效果**。会用当前引擎翻 10 句固定内容
+（含中英双向、长句、数字、否定），逐条显示译文和耗时，成功数汇总在末尾。
+
+命令行也能跑（自动化用）：
+
+```bash
+xcrun simctl launch --console <device> com.rtranslator.ios --selftest
+```
+
+### 一个必须知道的前提
+
+**Apple 的 `Translation` 框架在 iOS / iPadOS 模拟器上不工作**，这是 Apple 的硬性限制，
+不是本项目的问题。模拟器里跑只会拿到 `unsupportedLanguagePairing` 或 `unableToTranslate`。
+
+所以：
+
+| 环境 | 能验证什么 |
+| --- | --- |
+| 模拟器 | 启动不崩、引擎被正确调用、错误提示是否正确、超时保护是否生效 |
+| **真机** | **真实译文与质量**。首次翻译某语言会弹系统「下载语言包」授权 |
+
+另外，`TranslationSession(installedSource:target:)`（iOS 26 新增）只认**设备上已安装**的语言包，
+它拿到的 session 无法请求用户下载，首次使用会直接 `notInstalled`。因此本项目统一走
+`translationTask` —— 那是系统唯一能弹出下载授权的入口。
 
 ## Marian 小模型引擎（v3 路线）
 
