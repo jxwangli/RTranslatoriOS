@@ -8,7 +8,7 @@
 
 | 功能 | 状态 | 说明 |
 |---|---|---|
-| 文本翻译 | 可运行 | 默认使用 iOS 18.0+ 系统 `Translation` 框架；无该框架时回退到 Mock 引擎 |
+| 文本翻译 | 可运行 | 默认使用 iOS 26.0+ 系统 `Translation` 框架；无该框架时回退到 Mock 引擎 |
 | 对讲机模式 | 已完成（Apple 语音栈） | `SFSpeechRecognizer` 识别 + 翻译 + `AVSpeechSynthesizer` 朗读；Whisper ONNX 为可选替换后端 |
 | 对话模式 | 已完成 | CoreBluetooth 主机广播 / 设备扫描 / 连接 / 双向文本收发 / 收到即翻译朗读 |
 | RTranslator ONNX 引擎 | 接口 + 模型检查 | 推理代码留 TODO，需在 Mac 上把 C++ 核心编译为 iOS 静态库 |
@@ -43,7 +43,7 @@ RTranslatoriOS/
    ```
 3. 选择模拟器或真机 Target，设置 `com.rtranslator.ios` 对应的 Team 与签名。
 4. 运行后：
-   - “文本翻译”在 iOS 18.0+ 真机/模拟器上可直接翻译。
+   - “文本翻译”在 iOS 26.0+ 真机/模拟器上可直接翻译。
    - “设置”里可切换引擎、下载或删除模型文件。
 
 ## 视频声音翻译与蓝牙输出
