@@ -13,7 +13,7 @@ jobs:
   build:
     name: Build RTranslatoriOS for iOS Simulator
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -21,6 +21,39 @@ jobs:
 
       - name: Show Xcode version
         run: xcodebuild -version
+
+      - name: Fetch ONNX Runtime iOS xcframework
+        run: |
+          set -euo pipefail
+          mkdir -p ThirdParty/onnxruntime
+          curl -L --retry 3 -o /tmp/ort-ios.zip \
+            "https://github.com/DeNA/onnxruntime-builder/releases/download/1.20.1/onnxruntime-ios-xcframework-minimal-1.20.1.zip"
+          unzip -q /tmp/ort-ios.zip -d /tmp/ort-ios
+          echo "xcframework layout:"
+          find /tmp/ort-ios -maxdepth 4 -name "*.xcframework" -o -name "*.framework" | head -20
+          # DeNA 的 minimal xcframework 内含 ios-arm64 与 simulator slice。
+          # 找出 simulator slice 的静态库与头文件，复制到工程期望路径。
+          XCFW=$(find /tmp/ort-ios -maxdepth 4 -name "onnxruntime.xcframework" -type d | head -1)
+          if [ -z "$XCFW" ]; then echo "onnxruntime.xcframework not found"; exit 1; fi
+          echo "Using $XCFW"
+          SIM_SLICE=$(find "$XCFW" -maxdepth 1 -type d -name "*simulator*" | head -1)
+          if [ -z "$SIM_SLICE" ]; then SIM_SLICE=$(find "$XCFW" -maxdepth 1 -type d -name "*Simulator*" | head -1); fi
+          if [ -z "$SIM_SLICE" ]; then echo "simulator slice not found"; ls -la "$XCFW"; exit 1; fi
+          echo "Simulator slice: $SIM_SLICE"
+          # framework 形态：onnxruntime.framework/onnxruntime 是静态库二进制
+          FW=$(find "$SIM_SLICE" -maxdepth 2 -type d -name "onnxruntime.framework" | head -1)
+          if [ -n "$FW" ]; then
+            cp "$FW/onnxruntime" ThirdParty/onnxruntime/libonnxruntime.a
+            if [ -d "$FW/Headers" ]; then cp -R "$FW/Headers/." ThirdParty/onnxruntime/ 2>/dev/null || true; fi
+          else
+            LIB=$(find "$SIM_SLICE" -name "libonnxruntime.a" -type f | head -1)
+            if [ -z "$LIB" ]; then echo "static lib not found"; exit 1; fi
+            cp "$LIB" ThirdParty/onnxruntime/libonnxruntime.a
+            HDR=$(find "$XCFW" -type d -name Headers | head -1)
+            if [ -n "$HDR" ]; then cp -R "$HDR/." ThirdParty/onnxruntime/ 2>/dev/null || true; fi
+          fi
+          ls -la ThirdParty/onnxruntime
+          file ThirdParty/onnxruntime/libonnxruntime.a
 
       - name: Build (iOS Simulator, unsigned)
         run: |

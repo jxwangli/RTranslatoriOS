@@ -21,6 +21,9 @@ SOURCES = [
     "Core/SpeechRecognitionService.swift",
     "Core/SpeechSynthesizer.swift",
     "Core/ModelManager.swift",
+    "Core/ORT/ORTRuntime.swift",
+    "Core/ORT/SentencePieceTokenizer.swift",
+    "Core/ORT/NLLBTranslator.swift",
     "Core/AudioRouteManager.swift",
     "Core/VideoSpeechService.swift",
     "Core/BluetoothConversationService.swift",
@@ -75,10 +78,18 @@ def q(s: str) -> str:
 
 
 def ref_path(path: str) -> str:
-    """文件引用路径相对于其所在 Group。Core/Features/Resources 已设置 path，因此只保留文件名。"""
+    """文件引用路径相对于其所在 Group。"""
+    if path.startswith("Core/ORT/"):
+        return "ORT/" + Path(path).name  # 相对 Core group 的子目录
     if path.startswith("Core/") or path.startswith("Features/") or path.startswith("Resources/"):
         return Path(path).name
     return path
+
+
+# 按路径前缀分组，避免手工维护切片索引
+core_files = [t for t in source_build_files if t[0].startswith("Core/")]
+feature_files = [t for t in source_build_files if t[0].startswith("Features/")]
+app_files = [t for t in source_build_files if t[0].startswith("App/")]
 
 
 def build_file_line(comment: str, bid: str, fid_: str) -> str:
@@ -172,7 +183,7 @@ lines.append(
     f'\t\t{ids["core_group"]} /* Core */ = {{\n'
     f'\t\t\tisa = PBXGroup;\n'
     f'\t\t\tchildren = (\n'
-    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in source_build_files[2:14])
+    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in core_files)
     + f'\t\t\t);\n'
     f'\t\t\tpath = Core;\n'
     f'\t\t\tsourceTree = "<group>";\n'
@@ -182,7 +193,7 @@ lines.append(
     f'\t\t{ids["features_group"]} /* Features */ = {{\n'
     f'\t\t\tisa = PBXGroup;\n'
     f'\t\t\tchildren = (\n'
-    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in source_build_files[14:])
+    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in feature_files)
     + f'\t\t\t);\n'
     f'\t\t\tpath = Features;\n'
     f'\t\t\tsourceTree = "<group>";\n'
@@ -349,6 +360,11 @@ target_common = [
     ("SWIFT_EMIT_LOC_STRINGS", "YES"),
     ("SWIFT_VERSION", "5.10"),
     ("TARGETED_DEVICE_FAMILY", '"1,2"'),
+    # ONNX Runtime C API 桥接
+    ("SWIFT_OBJC_BRIDGING_HEADER", '"RTranslatoriOS/Core/Bridge/RTranslatoriOS-Bridging-Header.h"'),
+    ("HEADER_SEARCH_PATHS", '(\n\t\t\t\t\t"$(SRCROOT)/RTranslatoriOS/Core/Bridge",\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t)'),
+    ("LIBRARY_SEARCH_PATHS", '(\n\t\t\t\t\t"$(SRCROOT)/ThirdParty/onnxruntime",\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t)'),
+    ("OTHER_LDFLAGS", '(\n\t\t\t\t\t"-lonnxruntime",\n\t\t\t\t\t"-lc++",\n\t\t\t\t\t"-lz",\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t)'),
 ]
 
 

@@ -25,6 +25,29 @@ final class ModelManager: ObservableObject {
         )) ?? []
     }
 
+    /// RTranslator NLLB 离线翻译所需的完整文件集合。
+    static let nllbRequiredFiles: [String] = [
+        "NLLB_encoder.onnx",
+        "NLLB_decoder.onnx",
+        "NLLB_cache_initializer.onnx",
+        "NLLB_embed_and_lm_head.onnx",
+        "sentencepiece_bpe.model"
+    ]
+
+    /// RTranslator 官方 NLLB 模型下载地址（GitHub Release）。
+    /// 与 RTranslator v2.00 的模型文件名保持一致。
+    static let nllbModelBaseURL = "https://github.com/niedev/RTranslator/releases/download/v2.00/"
+
+    var nllbModelsAvailable: Bool {
+        missingNLLBFiles.isEmpty
+    }
+
+    var missingNLLBFiles: [String] {
+        Self.nllbRequiredFiles.filter { name in
+            !installedModels.contains { $0.lastPathComponent == name }
+        }
+    }
+
     func modelKey(from source: Language, to target: Language) -> String {
         "\(source.rawValue)-\(target.rawValue).onnx"
     }

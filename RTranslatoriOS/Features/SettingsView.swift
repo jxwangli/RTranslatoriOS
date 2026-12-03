@@ -19,9 +19,21 @@ struct SettingsView: View {
                             Text(kind.displayName).tag(kind)
                         }
                     }
-                    Text("Apple 引擎可在 iOS 26.0+ 上直接运行；RTranslator ONNX 引擎需先导入模型并完成 C++ 推理层移植。")
+                    Text("Apple 引擎可在 iOS 26.0+ 上直接运行。RTranslator ONNX 引擎已内置原版 NLLB 推理代码，需导入 5 个模型文件后可用。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                    HStack {
+                        Image(systemName: modelManager.nllbModelsAvailable ? "checkmark.circle.fill" : "circle.dashed")
+                            .foregroundStyle(modelManager.nllbModelsAvailable ? .green : .secondary)
+                        Text(modelManager.nllbModelsAvailable ? "NLLB 模型完整，可离线翻译" : "NLLB 模型缺失 \(modelManager.missingNLLBFiles.count) 个文件")
+                            .font(.caption)
+                    }
+                    if !modelManager.nllbModelsAvailable {
+                        Text("缺少：\(modelManager.missingNLLBFiles.joined(separator: "、"))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("蓝牙音频输出") {

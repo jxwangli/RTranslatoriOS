@@ -18,6 +18,9 @@
 		7CBE82725339C82E18461180 /* SpeechRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */; };
 		4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */; };
 		897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3311B1367549033774113C9 /* ModelManager.swift */; };
+		014A1C9F78C9BBDF86E189A4 /* ORTRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */; };
+		A92F398FADB5DA07EFA4FDB3 /* SentencePieceTokenizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */; };
+		BECE4376FB579C076F5FCA23 /* NLLBTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */; };
 		AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */; };
 		191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */; };
 		8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DAFD955149199CD954C042 /* BluetoothConversationService.swift */; };
@@ -42,6 +45,9 @@
 		60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechRecognitionService.swift"; sourceTree = "<group>"; };
 		42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechSynthesizer.swift"; sourceTree = "<group>"; };
 		E3311B1367549033774113C9 /* ModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelManager.swift"; sourceTree = "<group>"; };
+		5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/ORTRuntime.swift"; sourceTree = "<group>"; };
+		442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/SentencePieceTokenizer.swift"; sourceTree = "<group>"; };
+		6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/NLLBTranslator.swift"; sourceTree = "<group>"; };
 		FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioRouteManager.swift"; sourceTree = "<group>"; };
 		3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoSpeechService.swift"; sourceTree = "<group>"; };
 		13DAFD955149199CD954C042 /* BluetoothConversationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothConversationService.swift"; sourceTree = "<group>"; };
@@ -100,6 +106,9 @@
 				60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */,
 				42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */,
 				E3311B1367549033774113C9 /* ModelManager.swift */,
+				5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */,
+				442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */,
+				6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */,
 				FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */,
 				3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */,
 				13DAFD955149199CD954C042 /* BluetoothConversationService.swift */,
@@ -216,6 +225,9 @@
 				7CBE82725339C82E18461180 /* SpeechRecognitionService.swift in Sources */,
 				4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */,
 				897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */,
+				014A1C9F78C9BBDF86E189A4 /* ORTRuntime.swift in Sources */,
+				A92F398FADB5DA07EFA4FDB3 /* SentencePieceTokenizer.swift in Sources */,
+				BECE4376FB579C076F5FCA23 /* NLLBTranslator.swift in Sources */,
 				AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */,
 				191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */,
 				8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */,
@@ -303,6 +315,21 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.10;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_OBJC_BRIDGING_HEADER = "RTranslatoriOS/Core/Bridge/RTranslatoriOS-Bridging-Header.h";
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/RTranslatoriOS/Core/Bridge",
+					"$(inherited)",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(SRCROOT)/ThirdParty/onnxruntime",
+					"$(inherited)",
+				);
+				OTHER_LDFLAGS = (
+					"-lonnxruntime",
+					"-lc++",
+					"-lz",
+					"$(inherited)",
+				);
 			};
 			name = Debug;
 		};
@@ -323,6 +350,21 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.10;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_OBJC_BRIDGING_HEADER = "RTranslatoriOS/Core/Bridge/RTranslatoriOS-Bridging-Header.h";
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/RTranslatoriOS/Core/Bridge",
+					"$(inherited)",
+				);
+				LIBRARY_SEARCH_PATHS = (
+					"$(SRCROOT)/ThirdParty/onnxruntime",
+					"$(inherited)",
+				);
+				OTHER_LDFLAGS = (
+					"-lonnxruntime",
+					"-lc++",
+					"-lz",
+					"$(inherited)",
+				);
 			};
 			name = Release;
 		};
