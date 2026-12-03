@@ -1,0 +1,14 @@
+# 仓库在 Windows 上编辑，Swift/plist 用 CRLF 无所谓，
+# 但 shell 脚本必须是 LF —— CRLF 会让 macOS runner 报
+# `set: pipefail: invalid option name` 然后整个脚本直接退出。
+
+*.sh    text eol=lf
+*.py    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.md    text eol=lf
+*.spm   binary
+*.ort   binary
+*.onnx  binary
+
+* text=auto
