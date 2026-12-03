@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: '是否把 opus-mt 模型打进 ipa'
+        description: '是否把 opus-mt 模型打进 ipa（默认不带，iOS 18+ 走系统翻译引擎）'
         type: choice
-        default: 'true'
-        options: ['true', 'false']
+        default: 'false'
+        options: ['false', 'true']
       quant:
         description: '模型量化精度'
         type: choice
@@ -89,7 +89,7 @@ jobs:
       TEAM_ID: ${{ secrets.TEAM_ID }}
       PROFILE_NAME: ${{ secrets.PROFILE_NAME }}
       EXPORT_METHOD: ${{ secrets.EXPORT_METHOD || 'ad-hoc' }}
-      WITH_MODELS: ${{ github.event_name == 'workflow_dispatch' && inputs.models || 'true' }}
+      WITH_MODELS: ${{ github.event_name == 'workflow_dispatch' && inputs.models || 'false' }}
       MODEL_QUANT: ${{ github.event_name == 'workflow_dispatch' && inputs.quant || 'int8' }}
       MODEL_PAIRS: ${{ github.event_name == 'workflow_dispatch' && inputs.pairs || 'en-zh zh-en' }}
 
@@ -270,12 +270,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: "最新构建（含内置模型）"
+          name: "iOS 18+ 轻量版（系统翻译引擎）"
           body: |
             自动构建产物，随每次 push 更新。
 
+            - 系统要求：**iOS 18.0 及以上**
             - `RTranslatoriOS-unsigned.ipa`：未签名真机包，需 Sideloadly / AltStore / TrollStore 重签后安装
-            - 内置 opus-mt 中英双向模型，装完即用
+            - `RTranslatoriOS-unsigned-lite.ipa`：不内置模型，体积约 3 MB，翻译走 Apple 系统离线引擎
+            - 想自带模型请手动触发 workflow，把 `models` 设为 `true`
             - 构建号 #${{ github.run_number }}
           files: |
             RTranslatoriOS-unsigned*.ipa

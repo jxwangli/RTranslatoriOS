@@ -1,14 +1,14 @@
 name: RTranslatoriOS
 options:
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "18.0"
   groupSortPosition: top
 packages: []
 targets:
   RTranslatoriOS:
     type: application
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "18.0"
     sources:
       - path: RTranslatoriOS
         excludes:

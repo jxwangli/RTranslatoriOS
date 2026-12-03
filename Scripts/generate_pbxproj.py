@@ -346,7 +346,7 @@ common_project = [
     ("ENABLE_STRICT_OBJC_MSGSEND", "YES"),
     ("GCC_C_LANGUAGE_STANDARD", "gnu17"),
     ("GCC_NO_COMMON_BLOCKS", "YES"),
-    ("IPHONEOS_DEPLOYMENT_TARGET", "17.0"),
+    ("IPHONEOS_DEPLOYMENT_TARGET", "18.0"),
     ("MTL_ENABLE_DEBUG_INFO", "NO"),
     ("SDKROOT", "iphoneos"),
     ("SWIFT_STRICT_CONCURRENCY", "minimal"),

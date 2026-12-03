@@ -10,15 +10,15 @@
 
 | 功能 | 状态 | 说明 |
 |---|---|---|
-| 文本翻译 | 可运行 | 默认使用 iOS 26.0+ 系统 `Translation` 框架；无该框架时回退到 Mock 引擎 |
+| 文本翻译 | 可运行 | 默认使用 iOS 18.0+ 系统 `Translation` 框架；iOS 26 起走直连 session |
 | 对讲机模式 | 已完成（Apple 语音栈） | `SFSpeechRecognizer` 识别 + 翻译 + `AVSpeechSynthesizer` 朗读；Whisper ONNX 为可选替换后端 |
 | 对话模式 | 已完成 | CoreBluetooth 主机广播 / 设备扫描 / 连接 / 双向文本收发 / 收到即翻译朗读 |
 | RTranslator ONNX 引擎 | 已实现 | 原版 NLLB 推理链路：ORT C API + SentencePiece BPE + encoder/cache_init/decoder(KV cache)/lm_head，导入 5 个模型文件即可离线翻译 |
-| Marian / opus-mt 引擎 | 已实现 | 对应 v3 那条 Marian 路线的 ONNX 版本：按语言对安装，单对约 30–80 MB，缺直连自动经英语中转 |
+| Marian / opus-mt 引擎 | 已实现 | 对应 v3 那条 Marian 路线的 ONNX 版本：按语言对安装，单对约 400 MB，缺直连自动经英语中转 |
 | 模型下载/导入 | 可运行 | 支持直链下载到 Documents，或手动文件共享导入 |
 | 蓝牙耳机输出 | 已完成 | 手机麦克风拾音，译文通过当前音频路由输出到蓝牙耳机 |
 | 视频声音翻译 | 已完成（本 App 内视频） | `SFSpeechURLRecognitionRequest` 识别文件音轨 → 翻译 → 蓝牙耳机朗读 |
-| GitHub 编译 | 已配置 | Actions 自动构建 iOS Simulator 版本并上传 `RTranslatoriOS-Simulator.app.zip` |
+| GitHub 编译 | 已配置 | Actions 自动构建模拟器包 + 真机 ipa（默认轻量版，约 3 MB） |
 
 ## 目录结构
 
@@ -41,7 +41,7 @@ RTranslatoriOS/
 
 ## 在 Mac 上构建
 
-1. 确保安装 Xcode 15+，目标 iOS 17.0+。
+1. 确保安装 Xcode 15+，**最低部署目标 iOS 18.0**（Apple 设备端翻译框架的要求）。
 2. 直接双击 `RTranslatoriOS.xcodeproj` 打开；或用 XcodeGen 重新生成工程：
    ```bash
    brew install xcodegen
@@ -49,7 +49,7 @@ RTranslatoriOS/
    ```
 3. 选择模拟器或真机 Target，设置 `com.rtranslator.ios` 对应的 Team 与签名。
 4. 运行后：
-   - “文本翻译”在 iOS 26.0+ 真机/模拟器上可直接翻译。
+   - “文本翻译”在 iOS 18.0+ 真机/模拟器上可直接翻译；首次使用某语言会弹系统语言包下载。
    - “设置”里可切换引擎、下载或删除模型文件。
 
 ## 视频声音翻译与蓝牙输出
@@ -74,8 +74,8 @@ RTranslatoriOS/
 
 | 引擎 | 模型体积 | 适用场景 |
 | --- | --- | --- |
-| Apple `Translation` 框架（iOS 18.0+） | 系统内置，零下载 | 只要「离线可用」，不需要自定义模型；iOS 26 起可用直连 session，延迟更低 |
-| Marian / opus-mt ONNX | 每语言对约 400 MB（int8 量化） | **中英双向已内置进 ipa，装完即用**；模型可控、可换 |
+| Apple `Translation` 框架（iOS 18.0+） | 系统内置，零下载 | **默认引擎**，轻量版 ipa 约 3 MB 装完即用；iOS 26 起可用直连 session，延迟更低 |
+| Marian / opus-mt ONNX | 每语言对约 400 MB（int8 量化） | 想要模型可控、可换，或需要 18 以下设备时使用；需要单独导入 |
 | RTranslator NLLB ONNX | 约 1.2 GB | 需要 v2 原版的翻译质量，能接受内存开销 |
 
 ## Marian 小模型引擎（v3 路线）
@@ -115,8 +115,10 @@ source.spm / target.spm       SentencePiece unigram 词表
 
 | 位置 | 说明 |
 | --- | --- |
-| `<App.app>/Marian/<源>-<目标>/` | 随安装包内置，中英双向（`en-zh`、`zh-en`）默认已打包，设置页标「内置」，不可删除 |
+| `<App.app>/Marian/<源>-<目标>/` | 构建时内置（`models=true` 的包才有），设置页标「内置」，不可删除 |
 | `Documents/RTranslatorModels/Marian/<源>-<目标>/` | 用户自己导入或下载的语言对，可删除 |
+
+默认发布的轻量版 ipa **不含**模型，走 Apple 系统翻译引擎；要自带模型就在手动触发时把 `models` 设为 `true`。
 
 内置模型由 `Scripts/fetch-models.sh` 在构建前拉到 `RTranslatoriOS/Resources/Models/Marian/`，
 工程里以 folder reference 的方式整体拷进 `.app`。仓库本身不存二进制。
@@ -191,7 +193,7 @@ Device job 还会执行 `Scripts/fetch-models.sh`，从 HuggingFace 拉 opus-mt 
 
 | 输入 | 默认 | 说明 |
 | --- | --- | --- |
-| `models` | `true` | 关掉就产出 `RTranslatoriOS-unsigned-lite.ipa`（约 3 MB，模型自己放） |
+| `models` | `false` | 默认不带模型 → `RTranslatoriOS-unsigned-lite.ipa`（约 3 MB）；设为 `true` 才拉模型内置 |
 | `quant` | `int8` | 可选 `fp32`（更大更准） |
 | `pairs` | `en-zh zh-en` | 内置哪些语言对，空格分隔 |
 
@@ -199,7 +201,7 @@ Device job 还会执行 `Scripts/fetch-models.sh`，从 HuggingFace 拉 opus-mt 
 
 https://github.com/jxwangli/RTranslatoriOS/releases
 
-- `RTranslatoriOS-unsigned.ipa`：未签名真机包，用 Sideloadly / AltStore / TrollStore 重签后安装（免费证书 7 天有效）
+- `RTranslatoriOS-unsigned-lite.ipa`：未签名真机包（iOS 18.0+，约 3 MB，走系统翻译引擎），用 Sideloadly / AltStore / TrollStore 重签后安装（免费证书 7 天有效）
 - `RTranslatoriOS-Simulator.app.zip`：模拟器包
 
 ### 产出已签名的 ipa

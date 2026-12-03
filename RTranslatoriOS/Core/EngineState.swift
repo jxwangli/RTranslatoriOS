@@ -27,7 +27,7 @@ final class EngineState: ObservableObject {
             case .apple:
                 return "系统内置离线模型，零下载。iOS 18.0+ 可用，iOS 26 起延迟更低。"
             case .marian:
-                return "中英双向已内置，装完即用；每个语言对约 400 MB，是 RTranslator v3 同源的 Marian 架构。"
+                return "RTranslator v3 同源的 Marian 架构，每语言对约 400 MB。轻量版需自行导入模型。"
             case .onnx:
                 return "RTranslator v2 原版 NLLB 拆分模型，约 1.2 GB，质量更高但占内存。"
             case .mock:

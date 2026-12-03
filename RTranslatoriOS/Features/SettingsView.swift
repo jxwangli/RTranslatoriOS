@@ -66,7 +66,7 @@ struct SettingsView: View {
 
     private var marianSection: some View {
         Section("Marian 模型（按语言对）") {
-            Text("中英双向已随安装包内置，装完即用。每个语言对约 400 MB（int8 量化），是 RTranslator v3 同源的 Marian 架构。缺直连模型时自动经英语中转。")
+            Text("RTranslator v3 同源的 Marian 架构，每个语言对约 400 MB（int8 量化）。轻量版不含模型，需放到 Documents 目录或自行下载。缺直连模型时自动经英语中转。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
