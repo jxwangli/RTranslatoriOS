@@ -65,4 +65,13 @@ enum Language: String, CaseIterable, Codable, Identifiable {
     }
 
     var speechLocale: Locale { Locale(identifier: localeIdentifier) }
+
+    /// 该语言书写时是否以空格分词。
+    /// 拼接分段译文时，中文/日文/泰文之间不该插入空格。
+    var isSpaceDelimited: Bool {
+        switch self {
+        case .chineseSimplified, .japanese, .thai: return false
+        default: return true
+        }
+    }
 }

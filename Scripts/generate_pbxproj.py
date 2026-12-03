@@ -28,6 +28,7 @@ SOURCES = [
     "Core/ORT/SentencePieceTokenizer.swift",
     "Core/ORT/NLLBTranslator.swift",
     "Core/ORT/MarianTranslator.swift",
+    "Core/ORT/MarianVocabulary.swift",
     "Core/SystemAudio/SharedAudioRingBuffer.swift",
     "Core/SystemAudio/DarwinNotifications.swift",
     "Core/SystemAudio/SystemAudioSource.swift",

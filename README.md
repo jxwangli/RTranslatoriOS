@@ -131,10 +131,36 @@ encoder_model.onnx            编码器
 decoder_model.onnx            首步解码（吃 encoder_hidden_states）
 decoder_with_past_model.onnx  后续步解码（复用 KV cache）
 config.json                   层数 / 头数 / d_model / 特殊 token
-source.spm / target.spm       SentencePiece unigram 词表
+source.spm / target.spm       源端、目标端各自的 SentencePiece unigram 分词模型
+vocab.json                    两端合并后的联合词表（模型真正的 id 空间）
 ```
 
-若词表文件名不同（例如 `vocab.json` + `spm`），改名为 `source.spm` 与 `target.spm` 即可。
+**六个文件一个都不能少，尤其不能把 `vocab.json` 当成可选的。**
+
+### 为什么需要 vocab.json
+
+这是这套模型最容易踩的坑。optimum 导出的 ONNX 里，embedding 与 lm_head 的行号
+对应的**不是** `.spm` 的 id，而是合并后的联合词表 `vocab.json`。两者顺序完全不同：
+
+| piece | `source.spm` 里的 id | `vocab.json` 里的 id |
+| --- | --- | --- |
+| `</s>` | 2 | 0 |
+| `,` | 4 | 2 |
+| `▁of` | 5 | 4 |
+
+直接把 spm 的 id 喂给 encoder，等于让每个词都指向另一个 token，表现为
+「整句翻错、中文变乱码、同一个词复读到撞上句长上限」。所以编码前要把
+spm id 按 piece 字符串换算成联合词表 id，解码时也要用联合词表还原文本。
+
+`MarianVocabulary.swift` 负责这件事：加载 `vocab.json`，为源端预生成一张
+「spm id → 联合词表 id」查找表（约 3.2 万项，只算一次）。
+
+另外两个必须遵守的细节，也都写在 `MarianTranslator.swift` 里：
+
+1. **源端必须以 `</s>` 收尾**。少了它解码器收不到「输入结束」信号，输出会退化成
+   繁体、复读或乱码。
+2. **加重复惩罚（1.1）**。贪心解码遇上极短输入（如 `Hello`）会一路复读同一个词，
+   实测不加惩罚会输出「你好 你好 你好…」直到撞上步数上限。
 
 ### 模型在哪
 

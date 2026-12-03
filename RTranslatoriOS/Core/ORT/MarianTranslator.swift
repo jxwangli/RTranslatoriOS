@@ -11,7 +11,8 @@ import Foundation
 /// - `decoder_model.onnx`           首步解码（需要 encoder_hidden_states）
 /// - `decoder_with_past_model.onnx` 后续步解码（复用 KV cache）
 /// - `config.json`                  层数 / 头数 / d_model / 特殊 token
-/// - `source.spm`、`target.spm`     SentencePiece unigram 词表
+/// - `source.spm`、`target.spm`     SentencePiece unigram 分词模型
+/// - `vocab.json`                   两端合并后的联合词表（模型真正的 id 空间）
 ///
 /// 没有直接语言对时自动经英语中转（与 Bergamot 的 pivot 策略一致）。
 ///
@@ -45,15 +46,24 @@ final class MarianTranslator: @unchecked Sendable {
         var decoderStartTokenID = 65_000
         var eosTokenID = 0
         var maxLength = 256
+        /// 生成时禁止出现的 token（`bad_words_ids` / `pad_token_id`），-1 表示不限制。
+        var padTokenID = -1
+        /// 重复惩罚。Marian 用贪心解码时，极短输入（如 "Hello"）容易一路复读
+        /// 同一个词直到撞上句长上限，1.1 左右足以打断这种退化，又不损伤长句。
+        var repetitionPenalty: Float = 1.1
 
         var headDim: Int { max(dModel / max(decoderHeads, 1), 1) }
     }
 
-    /// 一个已加载的语言对（三个 session + 两份词表）。
+    /// 一个已加载的语言对（三个 session + 分词器 + 联合词表）。
     private struct LoadedPair {
         let config: MarianConfig
         let sourceTokenizer: SentencePieceTokenizer
         let targetTokenizer: SentencePieceTokenizer
+        /// 联合词表；缺 `vocab.json` 时为 nil，此时退回 spm 原生 id。
+        let vocabulary: MarianVocabulary?
+        /// spm id → 联合词表 id，按 source.spm 词表预先算好。
+        let sourceIDMap: [Int]?
         let encoder: ORTSession
         let decoder: ORTSession
         let decoderWithPast: ORTSession
@@ -170,7 +180,8 @@ final class MarianTranslator: @unchecked Sendable {
         if isPairInstalled(from: source, to: target) { return [] }
         let base = directory(for: source, to: target)
         var missing: [String] = []
-        for name in [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile, "config.json", "source.spm", "target.spm"] {
+        for name in [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile,
+                     "config.json", "source.spm", "target.spm", "vocab.json"] {
             if !FileManager.default.fileExists(atPath: base.appendingPathComponent(name).path) {
                 missing.append(name)
             }
@@ -196,13 +207,40 @@ final class MarianTranslator: @unchecked Sendable {
             )
         }
 
-        var current = trimmed
-        for index in 0..<(route.count - 1) {
-            let pair = try loadPair(from: route[index], to: route[index + 1])
-            current = try runPair(pair, text: current)
-            if current.isEmpty { break }
+        var outputs: [String] = []
+        for segment in Self.splitIntoSentences(trimmed) {
+            var piece = segment
+            for index in 0..<(route.count - 1) {
+                let pair = try loadPair(from: route[index], to: route[index + 1])
+                piece = try runPair(pair, text: piece)
+                if piece.isEmpty { break }
+            }
+            if !piece.isEmpty { outputs.append(piece) }
         }
-        return current
+        return outputs.joined(separator: target.isSpaceDelimited ? " " : "")
+    }
+
+    /// 把长文本拆成句子，逐句翻译。
+    ///
+    /// Marian 是单句模型：两句连着喂进去，输出常常只剩最后一句
+    /// （实测 168 字符的两句英文，只译出后一句）。但把短句切碎也会丢上下文，
+    /// 所以只有长文本才切 —— 80 字符以下整段翻译。
+    ///
+    /// 切分交给 Foundation 的 `.bySentences`，它能正确处理 `Mr.`、`8:45 P.M.`
+    /// 这类缩写与小数点，比按标点硬切可靠。
+    static func splitIntoSentences(_ text: String) -> [String] {
+        guard text.count >= 80 else { return [text] }
+
+        var segments: [String] = []
+        text.enumerateSubstrings(
+            in: text.startIndex..<text.endIndex,
+            options: [.bySentences, .substringNotRequired]
+        ) { _, range, _, _ in
+            let sentence = text[range].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !sentence.isEmpty { segments.append(sentence) }
+        }
+
+        return segments.isEmpty ? [text] : segments
     }
 
     private func ensureEnvironment() throws {
@@ -241,10 +279,24 @@ final class MarianTranslator: @unchecked Sendable {
             throw TranslationError.modelMissing("source.spm / target.spm")
         }
 
+        let sourceTokenizer = try SentencePieceTokenizer(modelURL: sourceSPM)
+        let targetTokenizer = try SentencePieceTokenizer(modelURL: targetSPM)
+
+        // `vocab.json` 是模型真正的 id 空间（两端合并的联合词表）。缺它就只能
+        // 退回 spm 原生 id —— 对 opus-mt 这类模型会翻错，所以文件存在但解析失败
+        // 直接报错，而不是静默降级。
+        let vocabularyURL = base.appendingPathComponent("vocab.json")
+        var vocabulary: MarianVocabulary?
+        if FileManager.default.fileExists(atPath: vocabularyURL.path) {
+            vocabulary = try MarianVocabulary(url: vocabularyURL)
+        }
+
         let pair = LoadedPair(
             config: config,
-            sourceTokenizer: try SentencePieceTokenizer(modelURL: sourceSPM),
-            targetTokenizer: try SentencePieceTokenizer(modelURL: targetSPM),
+            sourceTokenizer: sourceTokenizer,
+            targetTokenizer: targetTokenizer,
+            vocabulary: vocabulary,
+            sourceIDMap: vocabulary?.buildIDMap(for: sourceTokenizer),
             encoder: try env.makeSession(modelPath: encoderURL.path),
             decoder: try env.makeSession(modelPath: decoderURL.path),
             decoderWithPast: try env.makeSession(modelPath: withPastURL.path)
@@ -258,8 +310,25 @@ final class MarianTranslator: @unchecked Sendable {
             throw TranslationError.notReady("ONNX Runtime 环境未创建")
         }
 
-        let sourceIDs = pair.sourceTokenizer.encode(text)
-        guard !sourceIDs.isEmpty else { return "" }
+        // ---- 0. 分词 ----
+        // Marian 的源端必须以 `</s>` 收尾：少了它，解码器拿不到「输入结束」这个
+        // 信号，输出会退化成繁体、复读或直接乱码（本地用真实模型对比过）。
+        var spmIDs = pair.sourceTokenizer.encode(text)
+        guard !spmIDs.isEmpty else { return "" }
+        let eosID = pair.sourceTokenizer.eosID
+        if spmIDs.last != eosID { spmIDs.append(eosID) }
+
+        // spm id ≠ 模型 id：`source.spm` 的词表顺序与联合词表 `vocab.json` 不同，
+        // 必须逐项换算，否则模型读到的是别的 token。
+        let sourceIDs: [Int]
+        if let map = pair.sourceIDMap, let vocabulary = pair.vocabulary {
+            sourceIDs = spmIDs.map { id in
+                guard id >= 0, id < map.count else { return vocabulary.unkID }
+                return map[id]
+            }
+        } else {
+            sourceIDs = spmIDs
+        }
 
         // ---- 1. Encoder ----
         let sourceLength = sourceIDs.count
@@ -297,7 +366,10 @@ final class MarianTranslator: @unchecked Sendable {
         var isFirstStep = true
         var lastToken = -1
         var repeatCount = 0
-        let maxSteps = max(4, min(config.maxLength, 512))
+        /// 已经吐出的 token，用于重复惩罚。
+        var usedTokens = Set<Int>()
+        // 输出长度按输入长度放大，避免长句被截断，也避免短句白跑几百步。
+        let maxSteps = max(16, min(config.maxLength, sourceLength * 3 + 12))
 
         for _ in 0..<maxSteps {
             let tokenTensor = try env.createInt64Tensor([Int64(currentToken)], shape: [1, 1])
@@ -347,15 +419,28 @@ final class MarianTranslator: @unchecked Sendable {
             guard !values.isEmpty else {
                 throw TranslationError.invalidOutput("logits 为空")
             }
+
+            // 贪心解码 + 重复惩罚：Marian 在极短输入上会一路复读同一个词
+            // （"Hello" → "你好 你好 你好…" 直到撞上步数上限），对已出现的
+            // token 降权即可打断。顺带屏蔽 pad —— 它等于 decoder_start，
+            // 被当成正文吐出来会污染结果。
+            let penalty = config.repetitionPenalty
             var nextToken = 0
-            var bestValue = values[0]
-            for index in 1..<values.count where values[index] > bestValue {
-                bestValue = values[index]
-                nextToken = index
+            var bestValue = -Float.greatestFiniteMagnitude
+            for index in 0..<values.count where index != config.padTokenID {
+                var score = values[index]
+                if penalty > 1, usedTokens.contains(index) {
+                    score = score > 0 ? score / penalty : score * penalty
+                }
+                if score > bestValue {
+                    bestValue = score
+                    nextToken = index
+                }
             }
 
             if nextToken == config.eosTokenID { break }
             generated.append(nextToken)
+            usedTokens.insert(nextToken)
 
             // 退化保护：同 token 连续过多说明模型跑偏，提前收敛。
             if nextToken == lastToken {
@@ -387,6 +472,11 @@ final class MarianTranslator: @unchecked Sendable {
             currentToken = nextToken
         }
 
+        // 解码器吐出的是**联合词表** id，必须用同一套词表还原文本；
+        // 拿 `target.spm` 去解会拼出完全不相干的字。
+        if let vocabulary = pair.vocabulary {
+            return vocabulary.decode(generated)
+        }
         return pair.targetTokenizer.decode(generated)
     }
 
@@ -425,6 +515,14 @@ final class MarianTranslator: @unchecked Sendable {
         }
         if let value = intValue("eos_token_id") { config.eosTokenID = value }
         if let value = intValue("max_length") { config.maxLength = value }
+        // pad 与 decoder_start 通常是同一个 id，生成阶段必须屏蔽。
+        if let value = intValue("pad_token_id") { config.padTokenID = value }
+        // config.json 的 bad_words_ids 与 pad 重复，读不出 pad 时用它兜底。
+        if config.padTokenID < 0,
+           let groups = merged["bad_words_ids"] as? [[NSNumber]],
+           let first = groups.first?.first {
+            config.padTokenID = first.intValue
+        }
 
         if config.dModel % max(config.decoderHeads, 1) != 0 {
             config.decoderHeads = 8

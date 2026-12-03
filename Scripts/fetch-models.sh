@@ -43,7 +43,9 @@ for pair in "${PAIRS[@]}"; do
     fi
   done
 
-  for name in config.json generation_config.json source.spm target.spm; do
+  # vocab.json 是模型真正的 id 空间（两端合并的联合词表），
+  # 少了它 spm 的 id 会被当成另一套词表，整句都会翻错。
+  for name in config.json generation_config.json source.spm target.spm vocab.json; do
     target="${out}/${name}"
     if [ -s "$target" ]; then
       echo "    skip ${name}（已存在）"
