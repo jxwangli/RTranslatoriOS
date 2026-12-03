@@ -83,7 +83,11 @@ final class MarianTranslator: @unchecked Sendable {
 
     private func trace(_ message: @autoclosure () -> String) {
         guard Self.traceEnabled else { return }
-        FileHandle.standardError.write(Data("MARIAN \(message())\n".utf8))
+        let text = message()
+        // 同时走 stderr 与系统日志：进程被系统杀掉时 stderr 可能来不及落盘，
+        // 而 NSLog 已经进了 os_log，事后能捞出来。
+        NSLog("MARIAN %@", text)
+        FileHandle.standardError.write(Data("MARIAN \(text)\n".utf8))
     }
 
     // MARK: - 状态
@@ -219,6 +223,7 @@ final class MarianTranslator: @unchecked Sendable {
                 "未安装 \(source.rawValue)→\(target.rawValue) 的模型，也未凑齐经英语中转的两个模型"
             )
         }
+        trace("translate \(source.rawValue)->\(target.rawValue) chars=\(trimmed.count) route=\(route.map(\.rawValue).joined(separator: ">"))")
 
         var outputs: [String] = []
         for segment in Self.splitIntoSentences(trimmed) {
@@ -286,13 +291,16 @@ final class MarianTranslator: @unchecked Sendable {
             }
         }
 
+        trace("loadPair \(source.rawValue)->\(target.rawValue) base=\(base.lastPathComponent)")
         let config = Self.readConfig(at: base)
+        trace("config layers=\(config.decoderLayers) start=\(config.decoderStartTokenID) eos=\(config.eosTokenID) pad=\(config.padTokenID)")
         let sourceSPM = base.appendingPathComponent("source.spm")
         let targetSPM = base.appendingPathComponent("target.spm")
         guard FileManager.default.fileExists(atPath: sourceSPM.path),
               FileManager.default.fileExists(atPath: targetSPM.path) else {
             throw TranslationError.modelMissing("source.spm / target.spm")
         }
+        trace("spm files present")
 
         let sourceTokenizer = try SentencePieceTokenizer(modelURL: sourceSPM)
         trace("loaded source.spm pieces=\(sourceTokenizer.vocabularySize)")
