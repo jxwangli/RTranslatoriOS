@@ -19,6 +19,9 @@ on:
         description: '内置语言对（空格分隔）'
         default: 'en-zh zh-en'
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-build-${{ github.ref }}
   cancel-in-progress: false
@@ -261,6 +264,24 @@ jobs:
           name: RTranslatoriOS-signed-ipa
           path: RTranslatoriOS-signed.ipa
           if-no-files-found: error
+
+      - name: Publish to GitHub Release
+        if: ${{ github.ref == 'refs/heads/main' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "最新构建（含内置模型）"
+          body: |
+            自动构建产物，随每次 push 更新。
+
+            - `RTranslatoriOS-unsigned.ipa`：未签名真机包，需 Sideloadly / AltStore / TrollStore 重签后安装
+            - 内置 opus-mt 中英双向模型，装完即用
+            - 构建号 #${{ github.run_number }}
+          files: |
+            RTranslatoriOS-unsigned*.ipa
+            RTranslatoriOS-signed.ipa
+          fail_on_unmatched_files: false
+          make_latest: true
 
       - name: Summary
         run: |

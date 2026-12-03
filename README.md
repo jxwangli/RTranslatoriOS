@@ -74,8 +74,8 @@ RTranslatoriOS/
 
 | 引擎 | 模型体积 | 适用场景 |
 | --- | --- | --- |
-| Apple `Translation` 框架（iOS 26.0+） | 系统内置，零下载 | 只要「离线可用」，不需要自定义模型 |
-| Marian / opus-mt ONNX | 每语言对约 30–80 MB | 需要自选模型、控制体积，接近 RTranslator v3 的体验 |
+| Apple `Translation` 框架（iOS 18.0+） | 系统内置，零下载 | 只要「离线可用」，不需要自定义模型；iOS 26 起可用直连 session，延迟更低 |
+| Marian / opus-mt ONNX | 每语言对约 400 MB（int8 量化） | **中英双向已内置进 ipa，装完即用**；模型可控、可换 |
 | RTranslator NLLB ONNX | 约 1.2 GB | 需要 v2 原版的翻译质量，能接受内存开销 |
 
 ## Marian 小模型引擎（v3 路线）
@@ -109,13 +109,24 @@ source.spm / target.spm       SentencePiece unigram 词表
 
 若词表文件名不同（例如 `vocab.json` + `spm`），改名为 `source.spm` 与 `target.spm` 即可。
 
-### 安装到 App
+### 模型在哪
 
-把整个目录放到 App 沙盒的：
+搜索顺序：**App 包内置目录 → 用户目录**。
 
+| 位置 | 说明 |
+| --- | --- |
+| `<App.app>/Marian/<源>-<目标>/` | 随安装包内置，中英双向（`en-zh`、`zh-en`）默认已打包，设置页标「内置」，不可删除 |
+| `Documents/RTranslatorModels/Marian/<源>-<目标>/` | 用户自己导入或下载的语言对，可删除 |
+
+内置模型由 `Scripts/fetch-models.sh` 在构建前拉到 `RTranslatoriOS/Resources/Models/Marian/`，
+工程里以 folder reference 的方式整体拷进 `.app`。仓库本身不存二进制。
+
+```bash
+# 本地构建时要内置模型
+HF_ENDPOINT=https://hf-mirror.com bash Scripts/fetch-models.sh en-zh zh-en
 ```
-Documents/RTranslatorModels/Marian/<源>-<目标>/
-```
+
+想换成别的语言对，改 CI 的 `pairs` 输入即可，例如 `ja-en ko-en`（每对约 400 MB）。
 
 例如英译中就是 `Documents/RTranslatorModels/Marian/en-zh/`。设置页会列出已装齐的语言对、以及某个语言对还缺哪些文件；也支持填一个文件基地址，由 App 逐个下载这 6 个文件。
 
@@ -174,6 +185,15 @@ sentencepiece_bpe.model
 2. **Device IPA**：`-sdk iphoneos` 构建 arm64 真机包，按 `Payload/RTranslatoriOS.app` 结构打包为 **`RTranslatoriOS-unsigned.ipa`**
 
 两个 job 都会先执行 `Scripts/fetch-ort.sh <device|simulator>`，从 DeNA 预编译的 `onnxruntime.xcframework` 中取对应 slice 的静态库到 `ThirdParty/onnxruntime/`。
+
+Device job 还会执行 `Scripts/fetch-models.sh`，从 HuggingFace 拉 opus-mt 的 int8 三件套塞进 bundle
+（`en-zh` + `zh-en` 约 870 MB，成包 ipa 约 690 MB）。手动触发时可选：
+
+| 输入 | 默认 | 说明 |
+| --- | --- | --- |
+| `models` | `true` | 关掉就产出 `RTranslatoriOS-unsigned-lite.ipa`（约 3 MB，模型自己放） |
+| `quant` | `int8` | 可选 `fp32`（更大更准） |
+| `pairs` | `en-zh zh-en` | 内置哪些语言对，空格分隔 |
 
 ### 已发布的预编译包
 
