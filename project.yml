@@ -1,0 +1,33 @@
+name: RTranslatoriOS
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  groupSortPosition: top
+packages: []
+targets:
+  RTranslatoriOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: RTranslatoriOS
+        excludes:
+          - RTranslatoriOS/Resources/Models
+    resources:
+      - path: RTranslatoriOS/Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rtranslator.ios
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        SWIFT_VERSION: 5.10
+        SWIFT_STRICT_CONCURRENCY: minimal
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: RTranslatoriOS/App/Info.plist
+      configs:
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          ENABLE_TESTABILITY: YES
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          SWIFT_COMPILATION_MODE: wholemodule

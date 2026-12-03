@@ -1,0 +1,25 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# SwiftPM / XcodeGen
+.build/
+.swiftpm/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# Models
+RTranslatoriOS/Resources/Models/*
+!RTranslatoriOS/Resources/Models/.gitkeep
+*.onnx
+*.tflite
+*.bin
+*.model
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,345 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5098F12BB29EF2D22240B87D /* RTranslatoriOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B974E784929AC0829A0B29C /* RTranslatoriOSApp.swift */; };
+		A0D4A2C83FFB32DF299CC068 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FD341B521B53260E070DA84 /* ContentView.swift */; };
+		E29378889A731A95C46CF87A /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083D2816FE45D734A319F281 /* Language.swift */; };
+		E7AA779C42FFE6C353C7E982 /* TranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CA296B8FB9845F7DF3CC095 /* TranslationEngine.swift */; };
+		646EFF0EAA9C6D02DAB36ADA /* MockTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986A4D0515E28B1E784F1F58 /* MockTranslationEngine.swift */; };
+		75523F6B25ECFF3A1EFAF1C8 /* AppleTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3765A08EA41D5E9EC7DFF85D /* AppleTranslationEngine.swift */; };
+		888781C14B9C5FE8C20F3E9F /* ONNXTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */; };
+		9B9AD98B0E212E687355C7C6 /* EngineState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B41449412D8A47B7AA20A8 /* EngineState.swift */; };
+		7CBE82725339C82E18461180 /* SpeechRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */; };
+		4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */; };
+		897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3311B1367549033774113C9 /* ModelManager.swift */; };
+		AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */; };
+		A1985A2F9FBA594520F6D561 /* TextTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6249B7F1D852E21028324CB /* TextTranslationView.swift */; };
+		0167F9FDF7C081AE5134A227 /* WalkieTalkieView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B046B0E02963B8B1DC26CCD /* WalkieTalkieView.swift */; };
+		D17CC864C433EA0D14D585D7 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D47ECC84A43F90BE2E2A8F /* ConversationView.swift */; };
+		B0F42008E425017DCA18DF60 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D66EEA143F0A3C63A8EF5FA /* SettingsView.swift */; };
+		0E09EB4418E561BB347292C5 /* BluetoothRoutePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFAA553091A0FB57D6F56EC7 /* BluetoothRoutePickerView.swift */; };
+		CA532A5D180D883FC6798179 /* VideoAudioTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */; };
+		5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0DB7571B8334F5E7680A9B20 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		6B974E784929AC0829A0B29C /* RTranslatoriOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/RTranslatoriOSApp.swift"; sourceTree = "<group>"; };
+		6FD341B521B53260E070DA84 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/ContentView.swift"; sourceTree = "<group>"; };
+		083D2816FE45D734A319F281 /* Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Language.swift"; sourceTree = "<group>"; };
+		7CA296B8FB9845F7DF3CC095 /* TranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TranslationEngine.swift"; sourceTree = "<group>"; };
+		986A4D0515E28B1E784F1F58 /* MockTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MockTranslationEngine.swift"; sourceTree = "<group>"; };
+		3765A08EA41D5E9EC7DFF85D /* AppleTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppleTranslationEngine.swift"; sourceTree = "<group>"; };
+		82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ONNXTranslationEngine.swift"; sourceTree = "<group>"; };
+		08B41449412D8A47B7AA20A8 /* EngineState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EngineState.swift"; sourceTree = "<group>"; };
+		60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechRecognitionService.swift"; sourceTree = "<group>"; };
+		42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechSynthesizer.swift"; sourceTree = "<group>"; };
+		E3311B1367549033774113C9 /* ModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelManager.swift"; sourceTree = "<group>"; };
+		FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioRouteManager.swift"; sourceTree = "<group>"; };
+		F6249B7F1D852E21028324CB /* TextTranslationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextTranslationView.swift"; sourceTree = "<group>"; };
+		8B046B0E02963B8B1DC26CCD /* WalkieTalkieView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WalkieTalkieView.swift"; sourceTree = "<group>"; };
+		A9D47ECC84A43F90BE2E2A8F /* ConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationView.swift"; sourceTree = "<group>"; };
+		3D66EEA143F0A3C63A8EF5FA /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
+		FFAA553091A0FB57D6F56EC7 /* BluetoothRoutePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothRoutePickerView.swift"; sourceTree = "<group>"; };
+		C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoAudioTranslationView.swift"; sourceTree = "<group>"; };
+		5E389DD53DECE08FA9D8E05A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App/Info.plist"; sourceTree = "<group>"; };
+		0DB7571B8334F5E7680A9B20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		6EAE056A08BF395F7E4982C0 /* RTranslatoriOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RTranslatoriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		424153ED3CD079DB4DB459AF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B9340614599AB78F485950C7 = {
+			isa = PBXGroup;
+			children = (
+				82CF2A43A7100F086D7FCFDD /* App */,
+				547D009064F7C3F13BEF3460 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		82CF2A43A7100F086D7FCFDD /* RTranslatoriOS */ = {
+			isa = PBXGroup;
+			children = (
+				DA3EB179D6EE613492F299B1 /* Core */,
+				72DF74B0598EE8115CAB814E /* Features */,
+				AAE953452CCD6DDD91445CEA /* Resources */,
+				5E389DD53DECE08FA9D8E05A /* Info.plist */,
+				6B974E784929AC0829A0B29C /* RTranslatoriOSApp.swift */,
+				6FD341B521B53260E070DA84 /* ContentView.swift */,
+			);
+			path = RTranslatoriOS;
+			sourceTree = "<group>";
+		};
+		DA3EB179D6EE613492F299B1 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				083D2816FE45D734A319F281 /* Language.swift */,
+				7CA296B8FB9845F7DF3CC095 /* TranslationEngine.swift */,
+				986A4D0515E28B1E784F1F58 /* MockTranslationEngine.swift */,
+				3765A08EA41D5E9EC7DFF85D /* AppleTranslationEngine.swift */,
+				82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */,
+				08B41449412D8A47B7AA20A8 /* EngineState.swift */,
+				60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */,
+				42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */,
+				E3311B1367549033774113C9 /* ModelManager.swift */,
+				FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		72DF74B0598EE8115CAB814E /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				F6249B7F1D852E21028324CB /* TextTranslationView.swift */,
+				8B046B0E02963B8B1DC26CCD /* WalkieTalkieView.swift */,
+				A9D47ECC84A43F90BE2E2A8F /* ConversationView.swift */,
+				3D66EEA143F0A3C63A8EF5FA /* SettingsView.swift */,
+				FFAA553091A0FB57D6F56EC7 /* BluetoothRoutePickerView.swift */,
+				C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		AAE953452CCD6DDD91445CEA /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				0DB7571B8334F5E7680A9B20 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				6EAE056A08BF395F7E4982C0 /* RTranslatoriOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		E3435DDA2687639586BF0B70 /* RTranslatoriOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 354589B28580510B6EC24620 /* Build configuration list for PBXNativeTarget "RTranslatoriOS" */;
+			buildPhases = (
+				7A70D71C385290AF96BF1031 /* Sources */,
+				424153ED3CD079DB4DB459AF /* Frameworks */,
+				285BB1C1430063331E9F5DD0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RTranslatoriOS;
+			productName = RTranslatoriOS;
+			productReference = 6EAE056A08BF395F7E4982C0 /* RTranslatoriOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					E3435DDA2687639586BF0B70 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "RTranslatoriOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B9340614599AB78F485950C7;
+			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E3435DDA2687639586BF0B70 /* RTranslatoriOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		285BB1C1430063331E9F5DD0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7A70D71C385290AF96BF1031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5098F12BB29EF2D22240B87D /* RTranslatoriOSApp.swift in Sources */,
+				A0D4A2C83FFB32DF299CC068 /* ContentView.swift in Sources */,
+				E29378889A731A95C46CF87A /* Language.swift in Sources */,
+				E7AA779C42FFE6C353C7E982 /* TranslationEngine.swift in Sources */,
+				646EFF0EAA9C6D02DAB36ADA /* MockTranslationEngine.swift in Sources */,
+				75523F6B25ECFF3A1EFAF1C8 /* AppleTranslationEngine.swift in Sources */,
+				888781C14B9C5FE8C20F3E9F /* ONNXTranslationEngine.swift in Sources */,
+				9B9AD98B0E212E687355C7C6 /* EngineState.swift in Sources */,
+				7CBE82725339C82E18461180 /* SpeechRecognitionService.swift in Sources */,
+				4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */,
+				897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */,
+				AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */,
+				A1985A2F9FBA594520F6D561 /* TextTranslationView.swift in Sources */,
+				0167F9FDF7C081AE5134A227 /* WalkieTalkieView.swift in Sources */,
+				D17CC864C433EA0D14D585D7 /* ConversationView.swift in Sources */,
+				B0F42008E425017DCA18DF60 /* SettingsView.swift in Sources */,
+				0E09EB4418E561BB347292C5 /* BluetoothRoutePickerView.swift in Sources */,
+				CA532A5D180D883FC6798179 /* VideoAudioTranslationView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		92E165A9035A603BE73D2E62 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E1D3BBA94590957B0374D6E9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		F22D2FFCC45240A8FF5EBE4A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "RTranslatoriOS/App/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.rtranslator.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FE4F802C632EAD717BA35062 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "RTranslatoriOS/App/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.rtranslator.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "RTranslatoriOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				92E165A9035A603BE73D2E62 /* Debug */,
+				E1D3BBA94590957B0374D6E9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		354589B28580510B6EC24620 /* Build configuration list for PBXNativeTarget "RTranslatoriOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F22D2FFCC45240A8FF5EBE4A /* Debug */,
+				FE4F802C632EAD717BA35062 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}
