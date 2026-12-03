@@ -264,6 +264,17 @@ Device job 还会执行 `Scripts/fetch-models.sh`，从 HuggingFace 拉 opus-mt 
 | `quant` | `int8` | 可选 `fp32`（更大更准） |
 | `pairs` | `en-zh zh-en` | 内置哪些语言对，空格分隔 |
 
+### 在模拟器里实测 Marian 引擎
+
+`.github/workflows/marian-check.yml` 是独立的单 job 工作流（Actions 页面手动点 **Run workflow** 即可）：
+它会下载 `en-zh` 模型、转成 `.ort`、构建模拟器包，然后在模拟器里跑真实 ORT 推理，
+日志形如 `SELFTEST en->zh OK 0.31s | I don't think he will come. | 我不认为他会来。`。
+苹果的系统翻译框架在模拟器上不可用，而 Marian 是纯 CPU 推理，所以这条链路能在 CI 里跑通、结果可验证。
+
+单独拆一个 workflow 是有原因的：放在 `ios.yml` 里时它要排在两个 build 之后，
+macOS runner 排队超过十几分钟会被直接回收（表现为 `cancelled`、零个步骤），
+一个 workflow 只含一条 macOS 任务则几乎立刻就能拿到机器。
+
 ### 已发布的预编译包
 
 https://github.com/jxwangli/RTranslatoriOS/releases

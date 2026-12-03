@@ -1,0 +1,145 @@
+name: Marian Self-Test
+
+# 独立的单 job 工作流：一个 workflow 只有一条 macOS 任务时能立刻排到 runner，
+# 不会像在 ios.yml 里那样排在 build 后面被队列回收（cancelled 且无任何步骤）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  marian-selftest:
+    name: Marian engine self-test (Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch ONNX Runtime (simulator slice)
+        run: bash Scripts/fetch-ort.sh simulator
+
+      # 转换 .onnx → .ort 需要 onnxruntime 与 onnx。runner 自带的 Python 3.13
+      # 还没有对应 wheel，固定到 3.11（pip 装到 user site，不受 PEP 668 限制）。
+      - name: Set up Python for model conversion
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch opus-mt models (en-zh)
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet onnxruntime onnx
+          python -c "import onnxruntime, onnx; print('ort', onnxruntime.__version__)"
+          PY=python MODEL_QUANT=int8 bash Scripts/fetch-models.sh en-zh
+          echo "--- 模型目录 ---"
+          ls -la RTranslatoriOS/Resources/Models/Marian/en-zh
+
+      # 模拟器里进程被杀不会留下崩溃报告，先在 macOS 上把分词器单独跑一遍，
+      # 能直接看到是崩溃、卡死还是解析出错。
+      - name: Sanity-check SentencePiece on macOS
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          mkdir -p build/spmcheck
+          cp RTranslatoriOS/Core/ORT/DebugTrace.swift build/spmcheck/
+          cp RTranslatoriOS/Core/ORT/SentencePieceTokenizer.swift build/spmcheck/
+          cp Scripts/spm-check/main.swift build/spmcheck/
+          swiftc -O -o build/spmcheck/spm-check build/spmcheck/*.swift
+          MODEL=RTranslatoriOS/Resources/Models/Marian/en-zh
+          echo "--- source.spm ---"
+          ./build/spmcheck/spm-check "$MODEL/source.spm"
+          echo "--- target.spm ---"
+          ./build/spmcheck/spm-check "$MODEL/target.spm"
+
+      - name: Build (iOS Simulator, unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project RTranslatoriOS.xcodeproj \
+            -scheme RTranslatoriOS \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/Marian \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Run Marian self-test
+        run: |
+          set -uo pipefail
+          APP="build/Marian/Build/Products/Release-iphonesimulator/RTranslatoriOS.app"
+          test -d "$APP" || { echo "app not built"; exit 1; }
+          du -sh "$APP/Marian" || true
+
+          DEVICE=$(python3 Scripts/pick-simulator.py)
+          test -n "$DEVICE" || { echo "没有可用的 iPhone 模拟器"; exit 1; }
+          xcrun simctl boot "$DEVICE" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+
+          LOG=marian-selftest.log
+          : > "$LOG"
+          # SWIFT_BACKTRACE 让 Swift 运行时在崩溃时打印带符号的调用栈，
+          # 否则崩在 ORT（C 代码）里只能看到一句「进程没了」。
+          SIMCTL_CHILD_SWIFT_BACKTRACE=enable=yes \
+            xcrun simctl launch --console "$DEVICE" com.rtranslator.ios --selftest --engine=marian > "$LOG" 2>&1 &
+          APP_PID=$!
+          SECONDS=0
+          while kill -0 $APP_PID 2>/dev/null && [ $SECONDS -lt 900 ]; do sleep 3; done
+          if kill -0 $APP_PID 2>/dev/null; then
+            echo "自检超时，强制结束"
+            kill $APP_PID 2>/dev/null || true
+            xcrun simctl terminate "$DEVICE" com.rtranslator.ios 2>/dev/null || true
+          fi
+
+          echo "================ MARIAN SELFTEST ================"
+          cat "$LOG"
+          echo "================================================="
+
+          {
+            echo "### Marian 引擎自检（模拟器真实推理）"
+            echo ""
+            echo '```'
+            grep "SELFTEST" "$LOG" || echo "未捕获到 SELFTEST 输出"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dump diagnostics if no result
+        if: always()
+        run: |
+          set -uo pipefail
+          if grep -q "SELFTEST DONE" marian-selftest.log 2>/dev/null; then
+            echo "自检正常结束，跳过诊断"
+            exit 0
+          fi
+
+          exec > >(tee diagnostics.txt) 2>&1
+
+          echo "=== 崩溃报告 ==="
+          ls -lt ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do
+            echo "--- $f"
+            head -c 6000 "$f" || true
+            echo
+          done
+
+          echo "=== 应用日志 ==="
+          BOOTED=$(python3 Scripts/booted-simulator.py) || { echo "无已启动模拟器"; exit 0; }
+          xcrun simctl spawn "$BOOTED" log show --last 10m --style compact \
+            --predicate 'process == "RTranslatoriOS" OR process == "ReportCrash" OR eventMessage CONTAINS "RTranslatoriOS"' \
+            2>/dev/null | grep -viE "com.apple.(UIKit|FrontBoard|BackBoard|KeyboardArbiter|network:activity|xpc)" | tail -120 || true
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marian-selftest-log
+          path: |
+            marian-selftest.log
+            diagnostics.txt
+          if-no-files-found: warn
