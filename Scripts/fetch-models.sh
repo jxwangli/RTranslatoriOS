@@ -65,8 +65,11 @@ for pair in "${PAIRS[@]}"; do
     for name in encoder_model decoder_model decoder_with_past_model; do
       if [ -f "${out}/${name}.onnx" ]; then
         echo "    .ort <- ${name}.onnx"
+        # 注意参数顺序：--optimization_style 是 nargs='+'，写在后面会把
+        # 模型路径一起当成取值（"invalid choice: '...onnx'"），所以位置参数
+        # 必须放前面。
         "$PY" -m onnxruntime.tools.convert_onnx_models_to_ort \
-          --optimization_style Fixed "${out}/${name}.onnx" || converted=0
+          "${out}/${name}.onnx" --optimization_style Fixed || converted=0
       fi
     done
     if [ "$converted" = "1" ] && ls "${out}"/*.ort >/dev/null 2>&1; then

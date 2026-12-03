@@ -109,6 +109,17 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+          # 跑完不等于通过：把真正的判定结果反映到 job 状态上。
+          if ! grep -q "SELFTEST DONE" "$LOG"; then
+            echo "::error::自检没有跑完，日志里没有 SELFTEST DONE"
+            exit 1
+          fi
+          if grep -qE "SELFTEST DONE .*fail=[1-9]" "$LOG"; then
+            echo "::error::自检有失败用例，见上方 SELFTEST 行"
+            exit 1
+          fi
+          echo "自检通过：$(grep -o 'SELFTEST DONE.*' "$LOG")"
+
       - name: Dump diagnostics if no result
         if: always()
         run: |
