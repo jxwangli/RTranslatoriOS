@@ -63,13 +63,15 @@ struct VideoAudioTranslationView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(videoURL == nil && !videoSpeech.isRecognizing)
 
-                    Section("识别结果") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("识别结果").font(.headline)
                         Text(videoSpeech.transcript.isEmpty ? "—" : videoSpeech.transcript)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    Section("翻译结果") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("翻译结果").font(.headline)
                         Text(translatedText.isEmpty ? "—" : translatedText)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -81,7 +83,8 @@ struct VideoAudioTranslationView: View {
                         .disabled(translatedText.isEmpty)
                     }
 
-                    Section("音频输出") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("音频输出").font(.headline)
                         HStack {
                             Image(systemName: audioRoute.isBluetoothOutput ? "airpodspro" : "speaker.wave.2")
                             Text("当前输出：\(audioRoute.currentOutputName)")
