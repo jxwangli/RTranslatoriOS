@@ -209,6 +209,25 @@ App 已开启 `UIFileSharingEnabled` 与 `LSSupportsOpeningDocumentsInPlace`，�
 - `Core/MarianTranslationEngine.swift`：App 层适配，把同步推理放到后台队列，并在模型缺失时给出可读提示。
 - `Core/ORT/SentencePieceTokenizer.swift`：同一个解析器同时支持 **BPE**（NLLB）与 **unigram**（Marian/opus-mt），按模型文件里的 `model_type` 自动选择算法。
 
+### 实测结果（iOS 模拟器，真实 ORT 推理）
+
+`Marian Self-Test` 工作流产出的日志，`en-zh` int8 模型，iPhone 模拟器 iOS 26.5：
+
+| 原文 | 译文 | 耗时 |
+| --- | --- | --- |
+| Hello. | 你好,我叫艾莉森 | 3.48s（含建 session） |
+| How are you today? | 今天怎么样? | 0.04s |
+| Where is the nearest subway station? | 最近的地铁站在哪里? | 0.06s |
+| I would like a cup of coffee with milk, no sugar. | 我想喝杯咖啡,牛奶,没有糖 | 0.08s |
+| The meeting has been postponed until next Monday. | 会议推迟到下星期一举行。 | 0.06s |
+| I don't think he will come. | 我想他不会来的 | 0.04s |
+
+`SELFTEST DONE ok=6 fail=0 avg=0.63s`。
+
+**唯一不稳的是「Hello.」这种单词输入**：greedy 解码在极短、高歧义的句子上会顺着训练语料里的
+"Hello, my name is …" 继续编下去。整句输入（也就是语音翻译的真实场景）不受影响。
+真正的解法是 beam search，但要在手写的 KV cache 循环里维护多条候选，代价远大于收益，暂不做。
+
 ## 原版 ONNX 推理（已实现）
 
 推理代码完整移植自 RTranslator v2.00 的 `Translator.java`（NLLB_CACHE 模式），不是占位接口：
@@ -280,7 +299,9 @@ macOS runner 排队超过十几分钟会被直接回收（表现为 `cancelled`�
 https://github.com/jxwangli/RTranslatoriOS/releases
 
 - `RTranslatoriOS-unsigned-lite.ipa`：未签名真机包（iOS 18.0+，约 3 MB，走系统翻译引擎），用 Sideloadly / AltStore / TrollStore 重签后安装（免费证书 7 天有效）
-- `RTranslatoriOS-Simulator.app.zip`：模拟器包
+
+模拟器包不打进 Release（它只对装了 Xcode 的人有用），在对应那次构建的
+Actions 页面 → Artifacts → `RTranslatoriOS-Simulator` 下载，解压后拖进 iOS Simulator。
 
 ### 产出已签名的 ipa
 
