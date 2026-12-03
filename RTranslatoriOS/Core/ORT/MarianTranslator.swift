@@ -290,7 +290,10 @@ final class MarianTranslator: @unchecked Sendable {
 
         var generated: [Int] = []
         var currentToken = config.decoderStartTokenID
-        var past: [String: ORTValue] = [:]
+        /// 解码器自身的 KV，每步都会变长。
+        var decoderPast: [String: ORTValue] = [:]
+        /// 编码器侧的 KV，首步算出来后恒定不变，后续每步都要重新喂进去。
+        var encoderPast: [String: ORTValue] = [:]
         var isFirstStep = true
         var lastToken = -1
         var repeatCount = 0
@@ -312,8 +315,8 @@ final class MarianTranslator: @unchecked Sendable {
                     let decoderValue = "present.\(layer).decoder.value"
                     let encoderKey = "present.\(layer).encoder.key"
                     let encoderValue = "present.\(layer).encoder.value"
-                    guard let dk = past[decoderKey], let dv = past[decoderValue],
-                          let ek = past[encoderKey], let ev = past[encoderValue] else {
+                    guard let dk = decoderPast[decoderKey], let dv = decoderPast[decoderValue],
+                          let ek = encoderPast[encoderKey], let ev = encoderPast[encoderValue] else {
                         throw TranslationError.invalidOutput("第 \(layer) 层 KV cache 缺失")
                     }
                     inputs.append((name: "past_key_values.\(layer).decoder.key", value: dk))
@@ -323,13 +326,14 @@ final class MarianTranslator: @unchecked Sendable {
                 }
             }
 
+            // 关键差异：`decoder_with_past_model.onnx` 只回传解码器侧的 KV，
+            // 编码器侧 KV 不再输出（它不会变）。所以首步要把 encoder KV 存下来复用，
+            // 后续步的输出名也只请求 decoder KV。
+            let presentSuffixes = isFirstStep
+                ? ["decoder.key", "decoder.value", "encoder.key", "encoder.value"]
+                : ["decoder.key", "decoder.value"]
             let outputNames = (0..<layers).flatMap { layer in
-                [
-                    "present.\(layer).decoder.key",
-                    "present.\(layer).decoder.value",
-                    "present.\(layer).encoder.key",
-                    "present.\(layer).encoder.value"
-                ]
+                presentSuffixes.map { "present.\(layer).\($0)" }
             } + ["logits"]
 
             let session = isFirstStep ? pair.decoder : pair.decoderWithPast
@@ -363,14 +367,22 @@ final class MarianTranslator: @unchecked Sendable {
             }
 
             // 只保留 present.*，避免把 logits 的缓冲也一直挂住。
-            var nextPast: [String: ORTValue] = [:]
+            var nextDecoderPast: [String: ORTValue] = [:]
             for layer in 0..<layers {
-                for suffix in ["decoder.key", "decoder.value", "encoder.key", "encoder.value"] {
+                for suffix in ["decoder.key", "decoder.value"] {
                     let name = "present.\(layer).\(suffix)"
-                    nextPast[name] = outputs[name]
+                    nextDecoderPast[name] = outputs[name]
                 }
             }
-            past = nextPast
+            if isFirstStep {
+                for layer in 0..<layers {
+                    for suffix in ["encoder.key", "encoder.value"] {
+                        let name = "present.\(layer).\(suffix)"
+                        encoderPast[name] = outputs[name]
+                    }
+                }
+            }
+            decoderPast = nextDecoderPast
             isFirstStep = false
             currentToken = nextToken
         }
