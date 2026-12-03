@@ -10,6 +10,8 @@ set -euo pipefail
 
 ENDPOINT="${HF_ENDPOINT:-https://huggingface.co}"
 QUANT="${MODEL_QUANT:-int8}"
+# 执行 .ort 转换的解释器（CI 里用 setup-python 提供的 python）
+PY="${PY:-python3}"
 DEST="${MODEL_DEST:-RTranslatoriOS/Resources/Models/Marian}"
 
 PAIRS=("$@")
@@ -58,12 +60,12 @@ for pair in "${PAIRS[@]}"; do
   # ---- 转成 ORT 格式 ----
   # iOS 上用的 onnxruntime 是 minimal 构建，编译期就把 ONNX protobuf 解析器
   # 去掉了，只能加载预转换的 .ort。转换成功后删掉 .onnx 以控制包体积。
-  if python3 -c "import onnxruntime, onnx" >/dev/null 2>&1; then
+  if "$PY" -c "import onnxruntime, onnx" >/dev/null 2>&1; then
     converted=1
     for name in encoder_model decoder_model decoder_with_past_model; do
       if [ -f "${out}/${name}.onnx" ]; then
         echo "    .ort <- ${name}.onnx"
-        python3 -m onnxruntime.tools.convert_onnx_models_to_ort \
+        "$PY" -m onnxruntime.tools.convert_onnx_models_to_ort \
           --optimization_style Fixed "${out}/${name}.onnx" || converted=0
       fi
     done
@@ -74,7 +76,7 @@ for pair in "${PAIRS[@]}"; do
       echo "    !!! .ort 转换失败，保留 .onnx —— iOS minimal runtime 将无法加载"
     fi
   else
-    echo "    !!! 缺少 onnxruntime/onnx，跳过 .ort 转换"
+    echo "    !!! 缺少 onnxruntime/onnx（$PY），跳过 .ort 转换"
   fi
 
   size=$(du -sm "$out" | cut -f1)
