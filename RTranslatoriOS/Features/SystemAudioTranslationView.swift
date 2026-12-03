@@ -197,8 +197,8 @@ struct SystemAudioTranslationView: View {
             }
             .disabled(audioSource.isActive)
 
-            if !SystemAudioSource.appGroupAvailable {
-                Text("当前签名没有 App Groups 能力，广播扩展与主 App 无法共享音频。")
+            if !SystemAudioSource.broadcastExtensionInstalled {
+                Text("当前安装包没带广播扩展，控制中心里不会出现这一项。先用上面的「麦克风外放」，或换带扩展的构建。")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -210,7 +210,7 @@ struct SystemAudioTranslationView: View {
                 Text("1. 下拉打开控制中心，长按「屏幕录制」圆圈")
                 Text("2. 在列表里选「RTranslator 系统音频」→「开始直播」")
                 Text("3. 回到本页点「开始识别系统音频」")
-                Text("列表里没有这一项，说明当前安装包没带广播扩展（它需要单独的扩展 target 和 App Groups 能力，免费证书不支持）。")
+                Text("列表里没有这一项，说明当前安装包没带广播扩展（需要把扩展 target 编进包，见 README）。")
                     .padding(.top, 2)
             }
             .font(.caption2)
@@ -309,7 +309,8 @@ struct SystemAudioTranslationView: View {
 struct BroadcastPickerView: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
         let picker = RPSystemBroadcastPickerView()
-        picker.preferredExtension = "com.rtranslator.ios.BroadcastExtension"
+        // 跟着实际 bundle id 走：换了包名（BUNDLE_ID）也还能指到嵌在包里的扩展。
+        picker.preferredExtension = Bundle.main.bundleIdentifier.map { "\($0).BroadcastExtension" }
         picker.showsMicrophoneButton = false
         return picker
     }

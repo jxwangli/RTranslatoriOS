@@ -2,73 +2,56 @@ import ReplayKit
 import CoreMedia
 import AudioToolbox
 
-/// ReplayKit 广播上传扩展：捕获其他 App 的系统音频（.audioApp），
-/// 转成 16kHz mono Float32 写入 App Group 共享环形缓冲，供主 App 识别翻译。
+/// ReplayKit 广播上传扩展：抓其他 App 的系统音频（`.audioApp`），重采样成 16kHz 单声道，
+/// 通过 127.0.0.1 上的 TCP 送给主 App 做识别翻译。
 ///
-/// 参考 voiceping-ai/ios-android-offline-speech-translation 的 SampleHandler 实现。
+/// 为什么不用 App Group 共享内存：App Groups 能力不支持免费个人证书，免费重签时扩展
+/// 拿不到共享容器。回环 socket 不需要任何 entitlement，只要扩展被正确嵌入就能工作。
 class SampleHandler: RPBroadcastSampleHandler {
-    private var ringBuffer: SharedAudioRingBuffer?
-    private var stopCheckTimer: DispatchSourceTimer?
-    private var didFinish = false
+    private let server = AudioSocketServer()
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
-        ringBuffer = SharedAudioRingBuffer(isProducer: true)
-        ringBuffer?.setActive(true)
-        ringBuffer?.setRequestStop(false)
-        registerStopNotification()
-        startStopCheckTimer()
-        post(DarwinNotifications.broadcastStarted)
+        server.onClientConnected = { NSLog("[RTranslator] 主 App 已连接") }
+        server.onClientDisconnected = { NSLog("[RTranslator] 主 App 已断开") }
+        server.start()
+        NSLog("[RTranslator] 广播已启动，端口 %d", Int(AudioSocket.port))
     }
 
     override func broadcastPaused() {
-        ringBuffer?.setActive(false)
+        NSLog("[RTranslator] 广播暂停")
     }
 
     override func broadcastResumed() {
-        ringBuffer?.setActive(true)
+        NSLog("[RTranslator] 广播恢复")
     }
 
     override func broadcastFinished() {
-        stopCheckTimer?.cancel()
-        stopCheckTimer = nil
-        CFNotificationCenterRemoveEveryObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque()
-        )
-        ringBuffer?.setActive(false)
-        ringBuffer = nil
-        post(DarwinNotifications.broadcastStopped)
+        server.stop()
+        NSLog("[RTranslator] 广播结束")
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
-        guard sampleBufferType == .audioApp, !didFinish else { return }
-        guard let ringBuffer else { return }
-        if ringBuffer.requestStop {
-            didFinish = true
-            finishBroadcastWithError(NSError(
-                domain: "com.rtranslator.ios", code: 0,
-                userInfo: [NSLocalizedFailureReasonErrorKey: "用户停止了广播"]
-            ))
-            return
-        }
-
+        guard sampleBufferType == .audioApp else { return }
+        // 没有客户端在听就不用花 CPU 重采样。
+        guard server.hasClient else { return }
         guard let samples = resampleTo16kMono(sampleBuffer) else { return }
-        ringBuffer.write(samples)
-        post(DarwinNotifications.audioReady)
+        server.send(kind: .audio, payload: samples)
     }
 
     // MARK: - Resample
 
     private func resampleTo16kMono(_ sampleBuffer: CMSampleBuffer) -> [Float]? {
         guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) else { return nil }
-        let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription).pointee
+        guard let asbdPointer = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription) else { return nil }
+        let asbd = asbdPointer.pointee
+
         var bufferList = AudioBufferList()
         var blockBuffer: CMBlockBuffer?
-        let status = withUnsafeMutablePointer(to: &bufferList) { blPtr in
+        let status = withUnsafeMutablePointer(to: &bufferList) { pointer in
             CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
                 sampleBuffer,
                 bufferListSizeNeededOut: nil,
-                bufferListOut: blPtr,
+                bufferListOut: pointer,
                 bufferListSize: MemoryLayout<AudioBufferList>.size,
                 blockBufferAllocator: nil,
                 blockBufferMemoryAllocator: nil,
@@ -80,7 +63,7 @@ class SampleHandler: RPBroadcastSampleHandler {
 
         let channels = Int(asbd.mChannelsPerFrame)
         let frameCount = CMSampleBufferGetNumSamples(sampleBuffer)
-        guard frameCount > 0, let data = bufferList.mBuffers.mData else { return nil }
+        guard frameCount > 0, channels > 0, let data = bufferList.mBuffers.mData else { return nil }
 
         let floats = data.assumingMemoryBound(to: Float.self)
         var mono = [Float](repeating: 0, count: frameCount)
@@ -89,7 +72,7 @@ class SampleHandler: RPBroadcastSampleHandler {
             for channel in 0..<channels {
                 sum += floats[frame * channels + channel]
             }
-            mono[frame] = sum / Float(max(channels, 1))
+            mono[frame] = sum / Float(channels)
         }
 
         let sourceRate = asbd.mSampleRate
@@ -100,62 +83,18 @@ class SampleHandler: RPBroadcastSampleHandler {
     private func resample(_ input: [Float], from sourceRate: Double, to targetRate: Double) -> [Float] {
         let ratio = sourceRate / targetRate
         let outputCount = Int(Double(input.count) / ratio)
+        guard outputCount > 0 else { return [] }
         var output = [Float](repeating: 0, count: outputCount)
-        for i in 0..<outputCount {
-            let position = Double(i) * ratio
-            let index = Int(position)
-            let fraction = Float(position - Double(index))
-            if index + 1 < input.count {
-                output[i] = input[index] * (1 - fraction) + input[index + 1] * fraction
-            } else if index < input.count {
-                output[i] = input[index]
+        for index in 0..<outputCount {
+            let position = Double(index) * ratio
+            let base = Int(position)
+            let fraction = Float(position - Double(base))
+            if base + 1 < input.count {
+                output[index] = input[base] * (1 - fraction) + input[base + 1] * fraction
+            } else if base < input.count {
+                output[index] = input[base]
             }
         }
         return output
-    }
-
-    // MARK: - IPC
-
-    private func post(_ name: CFString) {
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName(name), nil, nil, true
-        )
-    }
-
-    private func registerStopNotification() {
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let handler = Unmanaged<SampleHandler>.fromOpaque(observer).takeUnretainedValue()
-                DispatchQueue.main.async {
-                    guard !handler.didFinish else { return }
-                    handler.didFinish = true
-                    handler.finishBroadcastWithError(NSError(
-                        domain: "com.rtranslator.ios", code: 0,
-                        userInfo: [NSLocalizedFailureReasonErrorKey: "用户停止了广播"]
-                    ))
-                }
-            },
-            DarwinNotifications.stopBroadcast.rawValue, nil, .deliverImmediately
-        )
-    }
-
-    private func startStopCheckTimer() {
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + 0.5, repeating: 0.2)
-        timer.setEventHandler { [weak self] in
-            guard let self, !self.didFinish else { return }
-            guard let rb = self.ringBuffer, rb.requestStop else { return }
-            self.didFinish = true
-            self.finishBroadcastWithError(NSError(
-                domain: "com.rtranslator.ios", code: 0,
-                userInfo: [NSLocalizedFailureReasonErrorKey: "用户停止了广播"]
-            ))
-        }
-        timer.resume()
-        stopCheckTimer = timer
     }
 }

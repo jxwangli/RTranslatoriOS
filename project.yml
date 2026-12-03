@@ -4,6 +4,11 @@ options:
     iOS: "18.0"
   groupSortPosition: top
 packages: []
+settings:
+  base:
+    # 主 App 与扩展的 bundle id 都从这一个变量派生，改包名时不会出现
+    # 「扩展 id 不以 App id 为前缀」的签名错误。
+    RTR_BUNDLE_ID: com.rtranslator.ios
 targets:
   RTranslatoriOS:
     type: application
@@ -15,9 +20,12 @@ targets:
           - RTranslatoriOS/Resources/Models
     resources:
       - path: RTranslatoriOS/Resources/Assets.xcassets
+    dependencies:
+      - target: BroadcastExtension
+        embed: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.rtranslator.ios
+        PRODUCT_BUNDLE_IDENTIFIER: $(RTR_BUNDLE_ID)
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
         SWIFT_VERSION: 5.10
@@ -31,3 +39,23 @@ targets:
         Release:
           SWIFT_OPTIMIZATION_LEVEL: "-O"
           SWIFT_COMPILATION_MODE: wholemodule
+
+  # ReplayKit 广播扩展：抓其他 App 的系统音频。
+  # 与主 App 之间走 127.0.0.1 的 TCP，不用 App Groups（免费证书不支持）。
+  BroadcastExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: BroadcastExtension/SampleHandler.swift
+      - path: RTranslatoriOS/Core/SystemAudio/AudioSocket.swift
+      - path: RTranslatoriOS/Core/SystemAudio/DarwinNotifications.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(RTR_BUNDLE_ID).BroadcastExtension
+        INFOPLIST_FILE: BroadcastExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BroadcastExtension/BroadcastExtension.entitlements
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_VERSION: 5.10
+        TARGETED_DEVICE_FAMILY: "1,2"

@@ -228,7 +228,7 @@ jobs:
             -derivedDataPath build/Device \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            RTR_BUNDLE_ID="$BUNDLE_ID" \
             build
 
       - name: Verify binary & bundled models
@@ -239,6 +239,18 @@ jobs:
           file "$APP/RTranslatoriOS"
           lipo -info "$APP/RTranslatoriOS"
           lipo -info "$APP/RTranslatoriOS" | grep -q "arm64" || (echo "not an arm64 device build"; exit 1)
+
+          echo "--- 内嵌广播扩展 ---"
+          if [ ! -d "$APP/PlugIns/BroadcastExtension.appex" ]; then
+            echo "广播扩展没有被嵌入 App（控制中心里就不会出现这一项）"
+            find "$APP" -maxdepth 2 | head -30
+            exit 1
+          fi
+          /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" \
+            "$APP/PlugIns/BroadcastExtension.appex/Info.plist"
+          test -x "$APP/PlugIns/BroadcastExtension.appex/BroadcastExtension" \
+            || { echo "扩展可执行文件缺失"; exit 1; }
+          du -sh "$APP/PlugIns/BroadcastExtension.appex"
 
           if [ "$WITH_MODELS" = "true" ]; then
             echo "--- bundle 内模型 ---"
@@ -307,7 +319,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
-            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            RTR_BUNDLE_ID="$BUNDLE_ID" \
             archive
 
           cat > ExportOptions.plist <<PLIST
@@ -322,6 +334,7 @@ jobs:
             <key>provisioningProfiles</key>
             <dict>
               <key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string>
+              <key>${BUNDLE_ID}.BroadcastExtension</key><string>${EXT_PROFILE_NAME:-$PROFILE_NAME}</string>
             </dict>
           </dict>
           </plist>
