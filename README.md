@@ -14,6 +14,7 @@
 | 对讲机模式 | 已完成（Apple 语音栈） | `SFSpeechRecognizer` 识别 + 翻译 + `AVSpeechSynthesizer` 朗读；Whisper ONNX 为可选替换后端 |
 | 对话模式 | 已完成 | CoreBluetooth 主机广播 / 设备扫描 / 连接 / 双向文本收发 / 收到即翻译朗读 |
 | RTranslator ONNX 引擎 | 已实现 | 原版 NLLB 推理链路：ORT C API + SentencePiece BPE + encoder/cache_init/decoder(KV cache)/lm_head，导入 5 个模型文件即可离线翻译 |
+| Marian / opus-mt 引擎 | 已实现 | 对应 v3 那条 Marian 路线的 ONNX 版本：按语言对安装，单对约 30–80 MB，缺直连自动经英语中转 |
 | 模型下载/导入 | 可运行 | 支持直链下载到 Documents，或手动文件共享导入 |
 | 蓝牙耳机输出 | 已完成 | 手机麦克风拾音，译文通过当前音频路由输出到蓝牙耳机 |
 | 视频声音翻译 | 已完成（本 App 内视频） | `SFSpeechURLRecognitionRequest` 识别文件音轨 → 翻译 → 蓝牙耳机朗读 |
@@ -69,13 +70,70 @@ RTranslatoriOS/
 
 > 注意：广播扩展是独立 target，需要 Apple Developer 证书配置 App Group（`group.com.rtranslator.ios`）与签名；当前 CI 产物是模拟器未签名版本，广播扩展需在真机工程里启用。
 
+## 三条翻译引擎路线
+
+| 引擎 | 模型体积 | 适用场景 |
+| --- | --- | --- |
+| Apple `Translation` 框架（iOS 26.0+） | 系统内置，零下载 | 只要「离线可用」，不需要自定义模型 |
+| Marian / opus-mt ONNX | 每语言对约 30–80 MB | 需要自选模型、控制体积，接近 RTranslator v3 的体验 |
+| RTranslator NLLB ONNX | 约 1.2 GB | 需要 v2 原版的翻译质量，能接受内存开销 |
+
+## Marian 小模型引擎（v3 路线）
+
+RTranslator v3.00 用的是 **Bergamot (Marian NMT) + SentencePiece + fastText**，但 Bergamot 自身是 C++ 推理引擎，没有 iOS 构建目标，模型是 Marian 私有 `.bin` 格式，且核心的 intgemm 针对 x86 SSE/AVX 调优——直接把它编进 iOS 需要交叉编译整条 C++ 依赖链并适配 ARM NEON，成本很高且没有先例。
+
+因此本工程走等价路线：**消费 Marian 架构的 ONNX 导出**。Marian 本身就是标准 encoder-decoder transformer，用 ONNX Runtime 跑即可，既能拿到「小模型」的体积优势，又不必碰 Bergamot 的编译链。
+
+### 导出模型
+
+在任意装有 Python 的机器上执行（每语言对一次）：
+
+```bash
+pip install "optimum[exporters]" transformers torch sentencepiece
+
+optimum-cli export onnx \
+  --model Helsinki-NLP/opus-mt-en-zh \
+  --task text2text-generation-with-past \
+  opus-mt-en-zh/
+```
+
+产物目录里会有：
+
+```
+encoder_model.onnx            编码器
+decoder_model.onnx            首步解码（吃 encoder_hidden_states）
+decoder_with_past_model.onnx  后续步解码（复用 KV cache）
+config.json                   层数 / 头数 / d_model / 特殊 token
+source.spm / target.spm       SentencePiece unigram 词表
+```
+
+若词表文件名不同（例如 `vocab.json` + `spm`），改名为 `source.spm` 与 `target.spm` 即可。
+
+### 安装到 App
+
+把整个目录放到 App 沙盒的：
+
+```
+Documents/RTranslatorModels/Marian/<源>-<目标>/
+```
+
+例如英译中就是 `Documents/RTranslatorModels/Marian/en-zh/`。设置页会列出已装齐的语言对、以及某个语言对还缺哪些文件；也支持填一个文件基地址，由 App 逐个下载这 6 个文件。
+
+没有直连模型时会自动经英语中转（`zh→en→ja` 需要同时装 `zh-en` 和 `en-ja`），与 Bergamot 的 pivot 策略一致。
+
+### 推理实现
+
+- `Core/ORT/MarianTranslator.swift`：encoder → 首步 decoder → `decoder_with_past` 自回归循环，层数 / 头数 / d_model / BOS / EOS 全部从 `config.json` 读取，不写死模型参数。
+- `Core/MarianTranslationEngine.swift`：App 层适配，把同步推理放到后台队列，并在模型缺失时给出可读提示。
+- `Core/ORT/SentencePieceTokenizer.swift`：同一个解析器同时支持 **BPE**（NLLB）与 **unigram**（Marian/opus-mt），按模型文件里的 `model_type` 自动选择算法。
+
 ## 原版 ONNX 推理（已实现）
 
 推理代码完整移植自 RTranslator v2.00 的 `Translator.java`（NLLB_CACHE 模式），不是占位接口：
 
 - `Core/Bridge/`：ONNX Runtime v1.20.1 C API 头文件 + Objective-C bridging header。
 - `Core/ORT/ORTRuntime.swift`：ORT C API 的 Swift 封装（Env / SessionOptions / Session / Tensor / Run / 输出读取）。
-- `Core/ORT/SentencePieceTokenizer.swift`：纯 Swift 的 SentencePiece BPE 分词器，内置最小 protobuf wire reader，直接解析 `sentencepiece_bpe.model`，无需交叉编译 sentencepiece C++ 库。
+- `Core/ORT/SentencePieceTokenizer.swift`：纯 Swift 的 SentencePiece 分词器（BPE 与 unigram 双算法），内置最小 protobuf wire reader，按官方 `sentencepiece_model.proto` 字段号解析 `.model` 文件，无需交叉编译 sentencepiece C++ 库。
 - `Core/ORT/NLLBTranslator.swift`：完整推理流程——
   1. 分词 → NLLB id 映射（`id+1`，特殊 id `1→3/2→0/3→2`）→ 源语言 token + EOS
   2. `encoder(input_ids, attention_mask)` → `last_hidden_state`

@@ -1,12 +1,29 @@
 import Foundation
 
-/// 纯 Swift 的 SentencePiece BPE 分词器。
+/// 纯 Swift 的 SentencePiece 分词器，同时支持 BPE 与 unigram 两种模型。
 ///
-/// RTranslator 的词表是 `sentencepiece_bpe.model`（NLLB-200 的 256k BPE 词表），
-/// 本质是 protobuf 序列化的 ModelProto。这里实现最小的 protobuf wire reader，
-/// 只读取 pieces / trainer_spec / normalizer_spec，然后用标准 BPE 算法编码，
-/// 这样 iOS 侧无需交叉编译 sentencepiece C++ 库。
+/// 直接解析 `sentencepiece_model.proto` 序列化的 `.model` 文件，因此 iOS 侧
+/// 无需交叉编译 sentencepiece C++ 库。字段编号严格对应官方 proto：
+///
+/// ```
+/// ModelProto:        pieces = 1, trainer_spec = 2, normalizer_spec = 3
+/// SentencePiece:     piece = 1, score = 2, type = 3
+/// TrainerSpec:       model_type = 3, unk/bos/eos/pad_id = 40/41/42/43
+/// NormalizerSpec:    add_dummy_prefix = 3, remove_extra_whitespaces = 4,
+///                    escape_whitespaces = 5
+/// ```
+///
+/// 两种算法对应两类模型：
+/// - **BPE**：RTranslator v2 的 `sentencepiece_bpe.model`（NLLB-200，256k 词表）
+/// - **unigram**：opus-mt / Marian 的 `source.spm`、`target.spm`
 final class SentencePieceTokenizer {
+    enum ModelType: Int {
+        case unigram = 1
+        case bpe = 2
+        case word = 3
+        case char = 4
+    }
+
     enum TokenizerError: LocalizedError {
         case unreadableModel(String)
         case emptyVocabulary
@@ -16,29 +33,54 @@ final class SentencePieceTokenizer {
             case .unreadableModel(let path):
                 return "无法解析 SentencePiece 词表：\(path)"
             case .emptyVocabulary:
-                return "SentencePiece 词表为空。"
+                return "SentencePiece 词表为空或格式无法识别。"
             }
         }
     }
 
-    private struct Piece {
-        let text: String
-        let score: Float
-        let isControl: Bool
+    /// SentencePiece 的 piece 类型。
+    private enum PieceType: Int {
+        case normal = 1
+        case unknown = 2
+        case control = 3
+        case userDefined = 4
+        case unused = 5
+        case byte = 6
     }
 
-    /// piece 字符串 -> sp id
+    private static let whitespaceMarker = "\u{2581}" // ▁
+
+    // MARK: - 词表
+
     private var pieceToID: [String: Int] = [:]
-    /// sp id -> piece 字符串
     private var idToPiece: [Int: String] = [:]
     private var pieceScores: [String: Float] = [:]
-    private var controlPieces: Set<String> = []
+    private var pieceTypes: [Int: PieceType] = [:]
+
+    /// 初始化后计算一次，避免每轮编码重复扫描词表。
+    private var maxPieceLength = 16
+    private var unigramFloorScore: Float = -20
+
+    // MARK: - 模型元信息
+
+    private(set) var modelType: ModelType = .unigram
+    private(set) var unkID = 0
+    private(set) var bosID = 1
+    private(set) var eosID = 2
+    private(set) var padID = -1
+    private(set) var unkPiece = "<unk>"
+    private(set) var bosPiece = "<s>"
+    private(set) var eosPiece = "</s>"
+    private(set) var padPiece = "<pad>"
 
     private var addDummyPrefix = true
     private var escapeWhitespaces = true
     private var removeExtraWhitespaces = true
+    private var treatWhitespaceAsSuffix = false
 
-    private static let whitespaceMarker = "\u{2581}" // ▁
+    var vocabularySize: Int { pieceToID.count }
+
+    // MARK: - 生命周期
 
     init(modelURL: URL) throws {
         let data: Data
@@ -47,28 +89,92 @@ final class SentencePieceTokenizer {
         } catch {
             throw TokenizerError.unreadableModel(modelURL.path)
         }
-        try parse(Array(data))
-        if pieceToID.isEmpty { throw TokenizerError.emptyVocabulary }
+        parse(Array(data))
+        guard !pieceToID.isEmpty else { throw TokenizerError.emptyVocabulary }
+        finalizeVocabulary()
     }
 
-    /// 返回 SentencePiece 原生的 id 序列（尚未做 NLLB 的 +1 / 特殊映射）。
+    private func finalizeVocabulary() {
+        // 词表里最长的 piece 决定匹配窗口上界（单位：Character）。
+        var longest = 1
+        for piece in pieceToID.keys {
+            let length = piece.count
+            if length > longest { longest = length }
+        }
+        maxPieceLength = min(max(longest, 1), 64)
+
+        // unigram 的未知词惩罚：最低分再减 10，与 sentencepiece 保持一致。
+        if let lowest = pieceScores.values.min() {
+            unigramFloorScore = lowest - 10
+        }
+
+        // 用 trainer_spec 里给出的特殊 id 校准（缺省值即 proto default）。
+        unkID = resolveID(unkPiece, fallback: unkID)
+        bosID = resolveID(bosPiece, fallback: bosID)
+        eosID = resolveID(eosPiece, fallback: eosID)
+        padID = resolveID(padPiece, fallback: padID)
+    }
+
+    private func resolveID(_ piece: String, fallback: Int) -> Int {
+        pieceToID[piece] ?? fallback
+    }
+
+    // MARK: - 编码
+
+    /// 编码为 SentencePiece 原生 id（未做任何模型侧偏移）。
     func encode(_ text: String) -> [Int] {
         let normalized = normalize(text)
-        var pieces = initialPieces(from: normalized)
-        mergePieces(&pieces)
-        return pieces.compactMap { pieceToID[$0] ?? pieceToID["<unk>"] }
+        switch modelType {
+        case .bpe:
+            var pieces = initialPieces(from: normalized)
+            mergeBPE(&pieces)
+            return pieces.map { pieceToID[$0] ?? unkID }
+        case .unigram:
+            return encodeUnigram(normalized)
+        case .char:
+            return Array(normalized).map { pieceToID[String($0)] ?? unkID }
+        case .word:
+            return normalized
+                .split(separator: Self.whitespaceMarker, omittingEmptySubsequences: true)
+                .map { pieceToID[Self.whitespaceMarker + String($0)] ?? pieceToID[String($0)] ?? unkID }
+        }
     }
 
-    /// 把 SentencePiece id 序列还原为文本。
+    /// 解码回文本，处理 ▁ 还原与 byte_fallback 的 `<0xNN>` 片段。
     func decode(_ ids: [Int]) -> String {
-        var pieces: [String] = []
+        var fragments: [String] = []
+        var pendingBytes: [UInt8] = []
+
+        func flushBytes() {
+            guard !pendingBytes.isEmpty else { return }
+            fragments.append(String(decoding: pendingBytes, as: UTF8.self))
+            pendingBytes.removeAll(keepingCapacity: true)
+        }
+
         for id in ids {
-            if let piece = idToPiece[id], !controlPieces.contains(piece) {
-                pieces.append(piece)
+            guard let piece = idToPiece[id] else { continue }
+            let type = pieceTypes[id] ?? .normal
+            switch type {
+            case .control, .unused, .unknown:
+                continue
+            case .byte:
+                if let byte = Self.byteValue(of: piece) {
+                    pendingBytes.append(byte)
+                } else {
+                    flushBytes()
+                    fragments.append(piece)
+                }
+            case .normal, .userDefined:
+                flushBytes()
+                fragments.append(piece)
             }
         }
-        var output = pieces.joined()
-        if output.hasPrefix(Self.whitespaceMarker) {
+        flushBytes()
+
+        var output = fragments.joined()
+        if treatWhitespaceAsSuffix {
+            if output.hasSuffix(Self.whitespaceMarker) { output.removeLast() }
+        } else if output.hasPrefix(Self.whitespaceMarker) {
             output.removeFirst()
         }
         return output.replacingOccurrences(of: Self.whitespaceMarker, with: " ")
@@ -82,7 +188,23 @@ final class SentencePieceTokenizer {
         idToPiece[id]
     }
 
-    // MARK: - Normalization
+    /// 该 id 是否为需要过滤的特殊符号（控制符 / 未使用 / 未知）。
+    func isSpecial(id: Int) -> Bool {
+        switch pieceTypes[id] ?? .normal {
+        case .control, .unused, .unknown: return true
+        default: return false
+        }
+    }
+
+    private static func byteValue(of piece: String) -> UInt8? {
+        guard piece.count == 6,
+              piece.hasPrefix("<0x"),
+              piece.hasSuffix(">") else { return nil }
+        let hex = piece.dropFirst(3).dropLast()
+        return UInt8(hex, radix: 16)
+    }
+
+    // MARK: - 归一化
 
     private func normalize(_ text: String) -> String {
         var value = text.precomposedStringWithCompatibilityMapping
@@ -93,18 +215,22 @@ final class SentencePieceTokenizer {
         if escapeWhitespaces {
             value = value.replacingOccurrences(of: " ", with: Self.whitespaceMarker)
         }
-        if addDummyPrefix && !value.hasPrefix(Self.whitespaceMarker) {
+        guard addDummyPrefix else { return value }
+        if treatWhitespaceAsSuffix {
+            if !value.hasSuffix(Self.whitespaceMarker) { value += Self.whitespaceMarker }
+        } else if !value.hasPrefix(Self.whitespaceMarker) {
             value = Self.whitespaceMarker + value
         }
         return value
     }
 
-    /// 初始切分：优先用 vocab 中最长的 piece 匹配，剩余字符单独成片。
+    // MARK: - BPE
+
+    /// 初始切分：优先匹配词表中最长的 piece，其余字符单独成片。
     private func initialPieces(from text: String) -> [String] {
         let characters = Array(text)
         var result: [String] = []
         var index = 0
-        let maxPieceLength = 24 // 上层循环会限制，避免长串匹配退化
 
         while index < characters.count {
             var matched: String?
@@ -113,14 +239,12 @@ final class SentencePieceTokenizer {
                 var candidate = ""
                 for offset in 0..<limit {
                     candidate.append(characters[index + offset])
-                    if pieceToID[candidate] != nil {
-                        matched = candidate
-                    }
+                    if pieceToID[candidate] != nil { matched = candidate }
                 }
             }
             if let match = matched {
                 result.append(match)
-                index += Array(match).count
+                index += match.count
             } else {
                 result.append(String(characters[index]))
                 index += 1
@@ -129,8 +253,8 @@ final class SentencePieceTokenizer {
         return result
     }
 
-    /// 标准 BPE：反复合并相邻 pair 中得分最高且词表存在的组合。
-    private func mergePieces(_ pieces: inout [String]) {
+    /// 标准 BPE：反复合并得分最高的相邻 pair，直到无可合并项。
+    private func mergeBPE(_ pieces: inout [String]) {
         while pieces.count > 1 {
             var bestScore: Float = -Float.greatestFiniteMagnitude
             var bestIndex = -1
@@ -138,7 +262,8 @@ final class SentencePieceTokenizer {
 
             for index in 0..<(pieces.count - 1) {
                 let merged = pieces[index] + pieces[index + 1]
-                guard let score = pieceScores[merged], !controlPieces.contains(merged) else { continue }
+                guard let score = pieceScores[merged],
+                      !isSpecial(id: pieceToID[merged] ?? -1) else { continue }
                 if score > bestScore {
                     bestScore = score
                     bestIndex = index
@@ -152,7 +277,64 @@ final class SentencePieceTokenizer {
         }
     }
 
-    // MARK: - Minimal protobuf wire reader
+    // MARK: - Unigram (Viterbi)
+
+    /// 在词表上做最大后验切分：最大化 sum(log p(piece))。
+    ///
+    /// 动态规划状态 `best[i]` 表示前 i 个字符的最优得分，转移时枚举以 i 结尾的
+    /// 所有词表内 piece；没有匹配时退回单字符 `<unk>` 路径并施加惩罚分，
+    /// 保证任何输入都能形成完整路径。
+    private func encodeUnigram(_ text: String) -> [Int] {
+        let characters = Array(text)
+        let count = characters.count
+        guard count > 0 else { return [] }
+
+        let negativeInfinity = -Float.greatestFiniteMagnitude
+        var best = [Float](repeating: negativeInfinity, count: count + 1)
+        var backPointer = [Int](repeating: -1, count: count + 1)
+        var backID = [Int](repeating: -1, count: count + 1)
+        best[0] = 0
+
+        for start in 0..<count where best[start] > negativeInfinity {
+            let limit = min(maxPieceLength, count - start)
+            var candidate = ""
+            for length in 1...limit {
+                candidate.append(characters[start + length - 1])
+                let end = start + length
+                guard let id = pieceToID[candidate], !isSpecial(id: id) else { continue }
+                let score = best[start] + (pieceScores[candidate] ?? 0)
+                if score > best[end] {
+                    best[end] = score
+                    backPointer[end] = start
+                    backID[end] = id
+                }
+            }
+
+            // 单字符兜底（仅在无词表 piece 能覆盖时采用，得分自然最低）
+            let unknownScore = best[start] + unigramFloorScore
+            if unknownScore > best[start + 1] {
+                best[start + 1] = unknownScore
+                backPointer[start + 1] = start
+                backID[start + 1] = unkID
+            }
+        }
+
+        guard best[count] > negativeInfinity else {
+            return characters.map { _ in unkID }
+        }
+
+        var ids: [Int] = []
+        var cursor = count
+        while cursor > 0 {
+            let previous = backPointer[cursor]
+            guard previous >= 0 else { break }
+            ids.append(backID[cursor])
+            cursor = previous
+        }
+        return ids.reversed()
+    }
+
+    // MARK: - 最小 protobuf wire reader
 
     private struct WireReader {
         let bytes: [UInt8]
@@ -197,33 +379,33 @@ final class SentencePieceTokenizer {
 
         mutating func skip(wire: Int) {
             switch wire {
-            case 0:
-                _ = readVarint()
-            case 1:
-                offset += 8
-            case 2:
-                _ = readBytes()
-            case 5:
-                offset += 4
-            default:
-                break
+            case 0: _ = readVarint()
+            case 1: offset += 8
+            case 2: _ = readBytes()
+            case 5: offset += 4
+            default: break
             }
         }
     }
 
-    private func parse(_ bytes: [UInt8]) throws {
+    // MARK: - 解析
+
+    private func parse(_ bytes: [UInt8]) {
         var reader = WireReader(bytes: bytes)
         while let (field, wire) = reader.nextTag() {
             switch (field, wire) {
             case (1, 2):
-                guard let sub = reader.readBytes() else { continue }
-                parseTrainerSpec(sub)
-            case (2, 2):
-                guard let sub = reader.readBytes() else { continue }
-                parseNormalizerSpec(sub)
-            case (4, 2):
+                // repeated SentencePiece pieces = 1
                 guard let sub = reader.readBytes() else { continue }
                 parsePiece(sub)
+            case (2, 2):
+                // TrainerSpec trainer_spec = 2
+                guard let sub = reader.readBytes() else { continue }
+                parseTrainerSpec(sub)
+            case (3, 2):
+                // NormalizerSpec normalizer_spec = 3
+                guard let sub = reader.readBytes() else { continue }
+                parseNormalizerSpec(sub)
             default:
                 reader.skip(wire: wire)
             }
@@ -234,12 +416,34 @@ final class SentencePieceTokenizer {
         var reader = WireReader(bytes: bytes)
         while let (field, wire) = reader.nextTag() {
             switch (field, wire) {
-            case (17, 0):
-                addDummyPrefix = (reader.readVarint() ?? 1) != 0
-            case (18, 0):
-                removeExtraWhitespaces = (reader.readVarint() ?? 1) != 0
-            case (19, 0):
-                escapeWhitespaces = (reader.readVarint() ?? 1) != 0
+            case (3, 0):
+                modelType = ModelType(rawValue: Int(reader.readVarint() ?? 1)) ?? .unigram
+            case (24, 0):
+                treatWhitespaceAsSuffix = (reader.readVarint() ?? 0) != 0
+            case (40, 0):
+                unkID = Int(reader.readVarint() ?? 0)
+            case (41, 0):
+                bosID = Int(reader.readVarint() ?? 1)
+            case (42, 0):
+                eosID = Int(reader.readVarint() ?? 2)
+            case (43, 0):
+                padID = Int(reader.readVarint() ?? 0)
+            case (45, 2):
+                if let raw = reader.readBytes(), let text = String(bytes: raw, encoding: .utf8) {
+                    unkPiece = text
+                }
+            case (46, 2):
+                if let raw = reader.readBytes(), let text = String(bytes: raw, encoding: .utf8) {
+                    bosPiece = text
+                }
+            case (47, 2):
+                if let raw = reader.readBytes(), let text = String(bytes: raw, encoding: .utf8) {
+                    eosPiece = text
+                }
+            case (48, 2):
+                if let raw = reader.readBytes(), let text = String(bytes: raw, encoding: .utf8) {
+                    padPiece = text
+                }
             default:
                 reader.skip(wire: wire)
             }
@@ -250,11 +454,11 @@ final class SentencePieceTokenizer {
         var reader = WireReader(bytes: bytes)
         while let (field, wire) = reader.nextTag() {
             switch (field, wire) {
-            case (4, 0):
+            case (3, 0):
                 addDummyPrefix = (reader.readVarint() ?? 1) != 0
-            case (5, 0):
+            case (4, 0):
                 removeExtraWhitespaces = (reader.readVarint() ?? 1) != 0
-            case (6, 0):
+            case (5, 0):
                 escapeWhitespaces = (reader.readVarint() ?? 1) != 0
             default:
                 reader.skip(wire: wire)
@@ -266,7 +470,7 @@ final class SentencePieceTokenizer {
         var reader = WireReader(bytes: bytes)
         var text: String?
         var score: Float = 0
-        var isControl = false
+        var type: PieceType = .normal
 
         while let (field, wire) = reader.nextTag() {
             switch (field, wire) {
@@ -277,18 +481,17 @@ final class SentencePieceTokenizer {
                 guard let bits = reader.readFixed32() else { continue }
                 score = Float(bitPattern: bits)
             case (3, 0):
-                // SentenceType: 1=NORMAL, 2=UNKNOWN, 3=CONTROL, 4=USER_DEFINED
-                isControl = (reader.readVarint() ?? 1) == 3
+                type = PieceType(rawValue: Int(reader.readVarint() ?? 1)) ?? .normal
             default:
                 reader.skip(wire: wire)
             }
         }
 
-        guard let piece = text else { return }
+        guard let piece = text, !piece.isEmpty else { return }
         let id = pieceToID.count
         pieceToID[piece] = id
         idToPiece[id] = piece
         pieceScores[piece] = score
-        if isControl { controlPieces.insert(piece) }
+        pieceTypes[id] = type
     }
 }

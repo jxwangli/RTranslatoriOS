@@ -112,6 +112,102 @@ final class ModelManager: ObservableObject {
         try? FileManager.default.removeItem(at: url)
         refresh()
     }
+
+    // MARK: - Marian / opus-mt 语言对模型
+    //
+    // 每个语言对放在 Documents/RTranslatorModels/Marian/<源>-<目标>/ 下，
+    // 由 optimum 以 `text2text-generation-with-past` 任务导出，共 6 个文件。
+
+    static let marianFileNames: [String] = [
+        "encoder_model.onnx",
+        "decoder_model.onnx",
+        "decoder_with_past_model.onnx",
+        "config.json",
+        "source.spm",
+        "target.spm"
+    ]
+
+    var marianRootDirectory: URL {
+        modelsDirectory.appendingPathComponent("Marian", isDirectory: true)
+    }
+
+    /// 已装齐三个 ONNX 文件的语言对，例如 ["en-zh", "zh-en"]。
+    var installedMarianPairs: [String] {
+        let root = marianRootDirectory
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        return entries.compactMap { entry -> String? in
+            guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
+                return nil
+            }
+            let required = [
+                "encoder_model.onnx",
+                "decoder_model.onnx",
+                "decoder_with_past_model.onnx"
+            ]
+            let complete = required.allSatisfy {
+                FileManager.default.fileExists(atPath: entry.appendingPathComponent($0).path)
+            }
+            return complete ? entry.lastPathComponent : nil
+        }.sorted()
+    }
+
+    func isMarianPairInstalled(from source: Language, to target: Language) -> Bool {
+        let identifier = "\(source.rawValue)-\(target.rawValue)"
+        return installedMarianPairs.contains(identifier)
+    }
+
+    func missingMarianFiles(from source: Language, to target: Language) -> [String] {
+        let directory = marianRootDirectory
+            .appendingPathComponent("\(source.rawValue)-\(target.rawValue)", isDirectory: true)
+        return Self.marianFileNames.filter {
+            !FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
+    }
+
+    /// 从一个基地址逐个下载某语言对的全部文件。
+    /// - Parameter baseURL: 形如 `https://host/path/opus-mt-en-zh/`，末尾需带 `/`。
+    func downloadMarianPair(
+        from source: Language,
+        to target: Language,
+        baseURL: URL,
+        progress: @escaping (Double, String) -> Void = { _, _ in }
+    ) async throws {
+        let identifier = "\(source.rawValue)-\(target.rawValue)"
+        let directory = marianRootDirectory.appendingPathComponent(identifier, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        for (index, name) in Self.marianFileNames.enumerated() {
+            let remote = baseURL.appendingPathComponent(name)
+            let destination = directory.appendingPathComponent(name)
+            progress(Double(index) / Double(Self.marianFileNames.count), name)
+
+            let (temporary, response) = try await URLSession.shared.download(from: remote)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            if FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.removeItem(at: destination)
+            }
+            try FileManager.default.moveItem(at: temporary, to: destination)
+        }
+        progress(1, "完成")
+        refresh()
+    }
+
+    func removeMarianPair(identifier: String) {
+        let directory = marianRootDirectory.appendingPathComponent(identifier, isDirectory: true)
+        try? FileManager.default.removeItem(at: directory)
+        refresh()
+    }
+
+    func removeMarianPair(from source: Language, to target: Language) {
+        removeMarianPair(identifier: "\(source.rawValue)-\(target.rawValue)")
+    }
 }
 
 private extension Data {

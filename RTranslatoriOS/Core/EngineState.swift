@@ -6,6 +6,7 @@ import SwiftUI
 final class EngineState: ObservableObject {
     enum EngineKind: String, CaseIterable, Identifiable {
         case apple
+        case marian
         case onnx
         case mock
 
@@ -14,8 +15,23 @@ final class EngineState: ObservableObject {
         var displayName: String {
             switch self {
             case .apple: return "Apple 设备端翻译（iOS 26.0+）"
+            case .marian: return "Marian / opus-mt（小模型，按语言对）"
             case .onnx: return "RTranslator ONNX（NLLB 离线）"
             case .mock: return "演示引擎（Mock）"
+            }
+        }
+
+        /// 设置页里的一行说明。
+        var summary: String {
+            switch self {
+            case .apple:
+                return "系统内置离线模型，零下载。不支持自定义模型。"
+            case .marian:
+                return "每个语言对约 30–80 MB，是 RTranslator v3 同源的 Marian 架构。"
+            case .onnx:
+                return "RTranslator v2 原版 NLLB 拆分模型，约 1.2 GB，质量更高但占内存。"
+            case .mock:
+                return "仅用于界面演示，不做真实翻译。"
             }
         }
     }
@@ -35,6 +51,8 @@ final class EngineState: ObservableObject {
             return MockTranslationEngine()
         case .onnx:
             return ONNXTranslationEngine()
+        case .marian:
+            return MarianTranslationEngine()
         case .apple:
             #if canImport(Translation)
             if #available(iOS 26.0, *) {
