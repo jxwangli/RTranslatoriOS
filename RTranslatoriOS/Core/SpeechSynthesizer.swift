@@ -9,13 +9,9 @@ final class SpeechSynthesizer: ObservableObject {
     func speak(_ text: String, language: Language) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(
-            .playAndRecord,
-            mode: .voiceChat,
-            options: [.allowBluetooth, .allowBluetoothA2DP, .defaultToSpeaker]
-        )
-        try? session.setActive(true, options: .notifyOthersOnDeactivation)
+        // 正在录音时不能改音频类别（改了会把麦克风通道拆掉，识别当场断），
+        // 交给 AudioSessionController 判断。
+        AudioSessionController.shared.ensurePlayback()
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: trimmed)
         utterance.voice = AVSpeechSynthesisVoice(language: language.localeIdentifier)

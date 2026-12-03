@@ -11,8 +11,9 @@ struct WalkieTalkieView: View {
     @State private var target: Language = .chineseSimplified
     @State private var heardText: String = ""
     @State private var translatedText: String = ""
-    @State private var status: String = "准备就绪"
     @State private var errorMessage: String?
+    @State private var isStarting = false
+    @State private var showDiagnostics = false
 
     var body: some View {
         NavigationStack {
@@ -44,15 +45,16 @@ struct WalkieTalkieView: View {
                         Task { await toggleListening() }
                     } label: {
                         Label(
-                            speech.isListening ? "停止聆听" : "开始聆听",
+                            isStarting ? "正在启动…" : (speech.isListening ? "停止聆听" : "开始聆听"),
                             systemImage: speech.isListening ? "stop.circle.fill" : "mic.circle.fill"
                         )
                         .font(.headline)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity)
+                    .disabled(isStarting)
 
-                    Text(status)
+                    Text(statusLine)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -74,8 +76,17 @@ struct WalkieTalkieView: View {
                 }
 
                 if let errorMessage {
-                    Section("错误") {
-                        Text(errorMessage).foregroundStyle(.red)
+                    Section {
+                        Text(errorMessage)
+                            .foregroundStyle(.red)
+
+                        DisclosureGroup("诊断信息（出问题时可截图给开发者）", isExpanded: $showDiagnostics) {
+                            Text(speech.diagnosticsText)
+                                .font(.caption2.monospaced())
+                                .textSelection(.enabled)
+                        }
+                    } header: {
+                        Text("错误")
                     }
                 }
             }
@@ -89,22 +100,35 @@ struct WalkieTalkieView: View {
                 guard !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
                 Task { await translate(newValue) }
             }
+            .onChange(of: speech.lastErrorText) { _, newValue in
+                guard let newValue else { return }
+                errorMessage = newValue
+            }
         }
+    }
+
+    private var statusLine: String {
+        if isStarting { return "正在启动麦克风…" }
+        if errorMessage != nil, !speech.isListening { return "启动失败" }
+        return speech.statusText
     }
 
     private func toggleListening() async {
         errorMessage = nil
         if speech.isListening {
             speech.stop()
-            status = "已停止"
             return
         }
+        guard !isStarting else { return }
+        isStarting = true
+        defer { isStarting = false }
+
         do {
             try await speech.start(locale: source.speechLocale)
-            status = "正在聆听 \(source.displayName)…"
         } catch {
-            errorMessage = error.localizedDescription
-            status = "启动失败"
+            // 失败详情里已经有每套配置的原因，整段给用户看，别只留一句 domain 错误码
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            showDiagnostics = true
         }
     }
 

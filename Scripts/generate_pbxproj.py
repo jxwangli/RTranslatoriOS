@@ -34,6 +34,7 @@ SOURCES = [
     "Core/SystemAudio/DarwinNotifications.swift",
     "Core/SystemAudio/AudioSocket.swift",
     "Core/SystemAudio/SystemAudioSource.swift",
+    "Core/AudioSessionController.swift",
     "Core/AudioRouteManager.swift",
     "Core/VideoSpeechService.swift",
     "Core/BluetoothConversationService.swift",

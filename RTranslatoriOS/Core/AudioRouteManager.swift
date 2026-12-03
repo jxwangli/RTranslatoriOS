@@ -27,15 +27,13 @@ final class AudioRouteManager: ObservableObject {
         }
     }
 
-    /// 在录音/播放前调用，允许系统把输出路由到已连接的蓝牙耳机。
+    /// 只刷新路由信息，不再在这里改音频会话。
+    ///
+    /// 早前这里在页面出现时就 `setCategory(.playAndRecord, mode: .voiceChat, …)` 并激活，
+    /// 用户再点「开始聆听」时等于第二次配置会话，中间状态不干净；
+    /// 失败后 AVAudioEngine 停在坏状态，之后再点也一直报 `'!rec'`。
+    /// 现在会话统一由 `AudioSessionController` 在真正开始录音时配置。
     func configure() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(
-            .playAndRecord,
-            mode: .voiceChat,
-            options: [.allowBluetooth, .allowBluetoothA2DP, .defaultToSpeaker]
-        )
-        try? session.setActive(true, options: .notifyOthersOnDeactivation)
         refresh()
     }
 

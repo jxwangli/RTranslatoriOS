@@ -250,10 +250,10 @@ struct SettingsView: View {
                 BluetoothRoutePickerView()
                     .frame(width: 44, height: 32)
             }
-            Button("应用音频路由设置") {
+            Button("刷新音频路由") {
                 audioRoute.configure()
             }
-            Text("麦克风使用手机内置拾音，译文通过所选蓝牙耳机播放。HFP 兼容性最好但音质较低；A2DP 音质更高。")
+            Text("麦克风使用手机内置拾音，译文通过所选蓝牙耳机播放。HFP 兼容性最好但音质较低；A2DP 音质更高。音频会话在开始聆听时自动配置，这里只刷新当前路由。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

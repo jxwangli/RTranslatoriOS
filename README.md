@@ -95,6 +95,21 @@ RTranslatoriOS/
 - 优点：立刻可用，不需要扩展、不需要重签；
 - 代价：音质差、环境噪声干扰，**戴耳机就完全收不到声音**；外放会吵到别人。
 
+### 麦克风启动失败：`com.apple.coreaudio.avfaudio 561145187`
+
+这个码是 `AVAudioSessionErrorCodeCannotStartRecording`（四字符码 `'!rec'`），意思是 `AVAudioEngine.start()` 建不起输入 IO，**不是权限问题**——权限缺失会直接提示「未获得麦克风权限」。真机上常见三种原因：
+
+1. 别的 App 正拿着麦克风（通话、会议、录音、语音输入）；
+2. 音频类别组合被系统拒绝——`.voiceChat`（语音处理 / 回声消除）和 `.allowBluetoothA2DP` 同时出现时最容易踩；
+3. App 自己有两个 `AVAudioEngine` 抢输入（「对讲机」和「系统音频 → 麦克风外放」各一个实例）。
+
+现在的处理（`Core/AudioSessionController.swift` + `Core/SpeechRecognitionService.swift`）：
+
+- 5 套配置依次尝试：`playAndRecord/voiceChat[allowBluetooth]` → `playAndRecord/default[allowBluetooth,allowBluetoothA2DP]` → `playAndRecord/voiceChat[]` → `playAndRecord/default[]` → `record/measurement[]`；每套都先 `setActive` 再**新建** `AVAudioEngine`（失败过的引擎会一直停在坏状态，接着用必然报同一个错），失败后先释放会话再试下一套。
+- 全 App 只允许一个识别实例持有麦克风，新页面启动前会先把旧的停掉。
+- 失败时把每套配置各自的原因列在错误框里，并展开「诊断信息」：类别 / 模式 / 选项、采样率与通道、输入输出路由、麦克风权限、输入是否被静音、是否有别的音频在播——截图即可定位。
+- 顺带修掉的两个「用着用着就断」：来电/其他 App 打断结束后自动重连麦克风，蓝牙耳机接入导致引擎重建后自动恢复；单次识别约 1 分钟上限，到点自动续接，不用再点一次「开始聆听」。
+
 ## 扩展 target 与签名
 
 `BroadcastExtension` 是独立的 app-extension target，由 `Scripts/generate_pbxproj.py` 生成，App 通过 Embed App Extensions 阶段把它放进 `PlugIns/BroadcastExtension.appex`。CI 会硬校验这个文件存在，缺了直接失败。
@@ -104,9 +119,9 @@ RTranslatoriOS/
 - 免费证书：两个 entitlements 都是空的，不申请 App Groups，Sideloadly / AltStore 重签时不会因为能力不支持而失败；但重签工具必须会把 appex 一起签（不支持扩展的工具会把 `PlugIns` 丢掉，那就又看不到广播了）。
 - 付费账号：在 Apple 后台为 App 和扩展各建一个 App ID（扩展 id 前缀必须是 App id），配好 `TEAM_ID` / `P12_BASE64` / `PROVISIONING_PROFILE_BASE64` / `PROFILE_NAME` 后，CI 直接出签名 ipa。
 
-用法：在“系统音频”页点击广播选择器，或在控制中心启动“RTranslator 系统音频”广播，然后点“开始识别系统音频”。需在真机且已完成 App Group / 广播扩展签名配置后使用。
+用法：在“系统音频”页点击广播选择器，或在控制中心启动“RTranslator 系统音频”广播，然后点“开始识别系统音频”。
 
-> 注意：广播扩展是独立 target，需要 Apple Developer 证书配置 App Group（`group.com.rtranslator.ios`）与签名；当前 CI 产物是模拟器未签名版本，广播扩展需在真机工程里启用。
+> 注意：广播扩展与主 App 之间走 `127.0.0.1` 回环 TCP，不依赖 App Groups，所以免费证书也能用；但重签工具必须把 `PlugIns/BroadcastExtension.appex` 一起签，不支持扩展的工具会把它丢掉（那就又看不到广播了）。
 
 ## 三条翻译引擎路线
 
