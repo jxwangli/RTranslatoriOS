@@ -97,20 +97,23 @@ RTranslatoriOS/
 
 ### 麦克风启动失败：`com.apple.coreaudio.avfaudio 561145187`
 
-这个码是 `AVAudioSessionErrorCodeCannotStartRecording`（四字符码 `'!rec'`），意思是 `AVAudioEngine.start()` 建不起输入 IO，**不是权限问题**——权限缺失会直接提示「未获得麦克风权限」。真机上常见三种原因：
+这个码是 `AVAudioSessionErrorCodeCannotStartRecording`（四字符码 `'!rec'`），意思是音频会话没能打开输入 IO，**不是权限问题**——权限缺失会直接提示「未获得麦克风权限」。
 
-1. 别的 App 正拿着麦克风（通话、会议、录音、语音输入）；
-2. 音频类别组合被系统拒绝——`.voiceChat`（语音处理 / 回声消除）和 `.allowBluetoothA2DP` 同时出现时最容易踩；
-3. App 自己有两个 `AVAudioEngine` 抢输入（「对讲机」和「系统音频 → 麦克风外放」各一个实例）。
+真机上抓到过一次完整的现场，值得记住：5 套类别全报同一个错，但每一套失败时的快照都是「输入路由=MicrophoneBuiltIn / 可用输入=MicrophoneBuiltIn / 入 1 路 / 48000Hz」，而且**分段兜底的 `AVAudioRecorder.record()` 也返回 false**。RemoteIO（AudioUnit）和 AudioQueue 是两类不同的录音客户端，能被同时拒掉只剩一种解释：**系统层拒绝了这个进程开麦**，这时候再换类别、再等路由都没用。常见来源：
 
-现在的处理（`Core/AudioSessionController.swift` + `Core/SpeechRecognitionService.swift`）：
+1. 设置 → 辅助功能 → **语音控制** 或 **声音识别** 开着（这两项会长期占住麦克风，第三方 App 一律 `'!rec'`）；
+2. 控制中心正在录屏/直播，或后台有通话、会议、微信语音；
+3. 重签安装后 TCC 里的授权记录与当前签名对不上（界面显示「已允许」，底层按未授权处理）——`设置 → 隐私与安全性 → 麦克风 → 关掉再打开` 能清掉这份记录，最彻底是 `通用 → 传输或还原 iPhone → 还原 → 还原位置与隐私`。
 
-- 启动顺序改成「激活 → 等路由 → 启引擎」：`setActive(false)` → 等 60ms → `setCategory` → `setActive(true)` → 等 80ms → 轮询 `currentRoute.inputs` / `inputNumberOfChannels` 最多 1 秒（顺带把内置麦克风设为首选）→ 才启引擎。会话刚激活时输入路由还没接上就启引擎，是所有类别都报 `'!rec'` 的典型原因。
+现在的处理（`Core/AudioSessionController.swift` + `Core/SpeechRecognitionService.swift` + `Core/MicSelfCheck.swift`）：
+
+- **内置四层自检**（对讲机页「麦克风自检（四层）」）：权限（`AVAudioApplication.recordPermission` 与 `AVCaptureDevice.authorizationStatus(.audio)` 必须一致）→ 会话激活与路由 → AudioQueue 探测（`prepareToRecord` + `record()` + 0.7 秒后的 `currentTime`）→ RemoteIO 探测（新 `AVAudioEngine.start()`）。报告可直接复制，结论会直接写「是配置问题还是系统层拒绝」。
+- 启动顺序：激活 → 等路由（≤1 秒，顺带把内置麦克风设为首选）→ 启引擎；**第一次尝试不先 `setActive(false)`**（没东西要释放，反而会打乱刚建好的路由），只有重试才「先松手」。
 - 引擎启动单独重试 3 次，每次间隔 250ms 且换新引擎（失败过的引擎会一直停在坏状态）；`outputFormat` 为 0 声道时退回 `inputFormat`。
 - 5 套配置依次尝试：`playAndRecord/voiceChat[allowBluetooth]` → `playAndRecord/default[allowBluetooth,allowBluetoothA2DP]` → `playAndRecord/voiceChat[]` → `playAndRecord/default[]` → `record/measurement[]`。
-- **实时通道全线失败时自动切「分段模式」**：改用 `AVAudioRecorder` 每 4 秒录一段、整段识别（`SFSpeechURLRecognitionRequest`）。这条链路走 AudioQueue，不经过 `AVAudioEngine` 的 RemoteIO，是真正独立的第二条通道，代价是译文晚 4–6 秒。
+- **实时通道全线失败时自动切「分段模式」**：改用 `AVAudioRecorder` 每 4 秒录一段、整段识别（`SFSpeechURLRecognitionRequest`）。这条链路走 AudioQueue，不经过 RemoteIO，是真正独立的第二条通道，代价是译文晚 4–6 秒。分段通道会把 `prepareToRecord() == false`（App 侧参数问题）和 `record() == false`（系统拒绝）分开报，并且 PCM `.wav` 失败后自动换 AAC `.m4a` 再试。
 - 全 App 只允许一个识别实例持有麦克风，新页面启动前会先把旧的停掉。
-- 失败时每一套配置都附「当时的现场快照」（输入路由 / 可用输入 / 入路数 / 采样率），加展开「诊断信息」：类别、模式、选项、路由、权限、是否静音、是否有别的音频在播——截图即可定位。
+- 失败时每一套配置都附「当时的现场快照」（输入路由 / 可用输入 / 入路数 / 采样率），加展开「诊断信息」：类别、模式、选项、路由、权限、是否静音、是否有别的音频在播——截图即可定位。界面还会固定显示一份「排查顺序」清单。
 - 顺带修掉的两个「用着用着就断」：来电/其他 App 打断结束后自动重连麦克风，蓝牙耳机接入导致引擎重建后自动恢复；单次识别约 1 分钟上限，到点自动续接，不用再点一次「开始聆听」。
 
 ## 扩展 target 与签名

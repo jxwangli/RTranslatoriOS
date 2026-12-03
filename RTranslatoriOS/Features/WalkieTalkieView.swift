@@ -93,6 +93,19 @@ struct WalkieTalkieView: View {
                         Text(errorMessage)
                             .foregroundStyle(.red)
 
+                        Button {
+                            Task { await speech.runSelfCheck() }
+                        } label: {
+                            Label(speech.isSelfChecking ? "正在自检…" : "麦克风自检（四层）", systemImage: "waveform.badge.mic")
+                        }
+                        .disabled(speech.isSelfChecking)
+
+                        if let report = speech.selfCheckReport {
+                            Text(report)
+                                .font(.caption2.monospaced())
+                                .textSelection(.enabled)
+                        }
+
                         DisclosureGroup("诊断信息（出问题时可截图给开发者）", isExpanded: $showDiagnostics) {
                             Text(speech.diagnosticsText)
                                 .font(.caption2.monospaced())
@@ -100,6 +113,16 @@ struct WalkieTalkieView: View {
                         }
                     } header: {
                         Text("错误")
+                    }
+
+                    Section {
+                        Text("如果自检里 AudioQueue 和 RemoteIO 都是「拒」，说明系统层面不让这个 App 开麦，按这个顺序排：")
+                            .font(.caption)
+                        ForEach(Self.troubleshootingSteps, id: \.self) { step in
+                            Text(step).font(.caption)
+                        }
+                    } header: {
+                        Text("排查顺序")
                     }
                 }
             }
@@ -125,6 +148,16 @@ struct WalkieTalkieView: View {
         if errorMessage != nil, !speech.isListening { return "启动失败" }
         return speech.statusText
     }
+
+    /// 真机上「权限已允许、路由也在、两条录音链路一起被拒」时，按这个顺序基本能排完。
+    private static let troubleshootingSteps: [String] = [
+        "1. 设置 → 辅助功能 → 语音控制：关掉（它会一直占着麦克风）",
+        "2. 设置 → 辅助功能 → 声音识别：关掉（同上）",
+        "3. 控制中心确认没有在录屏/直播；后台没有通话、会议、微信语音",
+        "4. 设置 → 隐私与安全性 → 麦克风 → RTranslator 关掉再打开",
+        "5. 设置 → 通用 → 传输或还原 iPhone → 还原 → 还原位置与隐私，再重新允许麦克风",
+        "6. 最后重启手机（CoreAudio 卡死的状态只有重启能清）",
+    ]
 
     private func toggleListening() async {
         errorMessage = nil

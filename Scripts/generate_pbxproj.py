@@ -35,6 +35,7 @@ SOURCES = [
     "Core/SystemAudio/AudioSocket.swift",
     "Core/SystemAudio/SystemAudioSource.swift",
     "Core/AudioSessionController.swift",
+    "Core/MicSelfCheck.swift",
     "Core/AudioRouteManager.swift",
     "Core/VideoSpeechService.swift",
     "Core/BluetoothConversationService.swift",

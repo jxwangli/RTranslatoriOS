@@ -27,7 +27,7 @@ enum SpeechServiceError: LocalizedError {
         case .engineStartFailed(let details):
             var lines = ["麦克风启动失败，实时通道和分段兜底都没起来："]
             lines.append(contentsOf: details.map { "· " + $0 })
-            lines.append("先关掉正在用麦克风的 App（通话、会议、录音、语音输入）再点一次；不行就断开蓝牙耳机。")
+            lines.append("点下面的「麦克风自检」跑一遍四层检测（权限 / 会话 / AudioQueue / RemoteIO），报告可以直接复制。")
             return lines.joined(separator: "\n")
         }
     }
@@ -74,6 +74,11 @@ final class SpeechRecognitionService: ObservableObject {
     @Published private(set) var statusText: String = "准备就绪"
     @Published private(set) var lastErrorText: String?
     @Published private(set) var captureMode: CaptureMode = .streaming
+    /// 实时通道失败后有没有试过分段兜底（用来把「采集模式」这一行显示准）。
+    @Published private(set) var fallbackAttempted = false
+    /// 四层自检报告。点「麦克风自检」才有内容。
+    @Published private(set) var selfCheckReport: String?
+    @Published private(set) var isSelfChecking = false
 
     private let requestBox = RecognitionRequestBox()
     private var audioEngine: AVAudioEngine?
@@ -90,6 +95,7 @@ final class SpeechRecognitionService: ObservableObject {
 
     // 分段兜底
     private var recorder: AVAudioRecorder?
+    private var recorderVariant: RecorderVariant = .pcm16
     private var segmentTimer: Timer?
     private var segmentTasks: [SFSpeechRecognitionTask] = []
     private var segmentIndex = 0
@@ -125,6 +131,7 @@ final class SpeechRecognitionService: ObservableObject {
         currentLocale = locale
         lastErrorText = nil
         lastStartFailure = nil
+        fallbackAttempted = false
         transcript = ""
         rotationCount = 0
         recoveriesInARow = 0
@@ -144,6 +151,7 @@ final class SpeechRecognitionService: ObservableObject {
             statusText = "正在聆听（实时）"
         } catch {
             // 实时通道全挂：退到 AVAudioRecorder 分段模式，别让整个功能不可用
+            fallbackAttempted = true
             do {
                 try await startSegmented(recognizer: recognizer)
                 captureMode = .segmented
@@ -153,6 +161,12 @@ final class SpeechRecognitionService: ObservableObject {
                 Self.activeInstance = nil
                 let segmentNote = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 failures.append("分段兜底：\(segmentNote)")
+                // RemoteIO 和 AudioQueue 同时被拒，说明是系统层拒绝本进程开麦，
+                // 再把「换一套配置」当作解法就是误导。
+                if error is SegmentError {
+                    failures.append("结论：两条录音链路（RemoteIO / AudioQueue）一起被拒，"
+                        + "系统层面不允许本进程开麦。点下面的「麦克风自检」看四层结果。")
+                }
                 lastStartFailure = failures.joined(separator: "\n")
                 throw SpeechServiceError.engineStartFailed(failures)
             }
@@ -180,20 +194,42 @@ final class SpeechRecognitionService: ObservableObject {
     var diagnosticsText: String {
         var lines = [AudioSessionController.shared.diagnosticsText]
         lines.append("识别语言：\(currentLocale.identifier)")
-        lines.append("采集模式：\(captureMode == .streaming ? "实时（AVAudioEngine）" : "分段（AVAudioRecorder，每 \(Int(chunkSeconds)) 秒一段）")")
+        lines.append("采集模式：\(captureModeText)")
         lines.append("引擎运行：\(audioEngine?.isRunning == true ? "是" : "否") · 已续接 \(rotationCount) 次")
         if let lastStartFailure { lines.append("启动失败明细：\n\(lastStartFailure)") }
         if let lastErrorText { lines.append("最近错误：\(lastErrorText)") }
         return lines.joined(separator: "\n")
     }
 
+    private var captureModeText: String {
+        if isListening {
+            return captureMode == .streaming
+                ? "实时（AVAudioEngine）"
+                : "分段（AVAudioRecorder，每 \(Int(chunkSeconds)) 秒一段）"
+        }
+        if fallbackAttempted { return "实时通道失败，分段兜底也失败（当前未采集）" }
+        return "未启动"
+    }
+
+    /// 四层自检：权限 → 会话 → AudioQueue → RemoteIO，结果给用户直接复制。
+    func runSelfCheck() async {
+        guard !isSelfChecking else { return }
+        isSelfChecking = true
+        defer { isSelfChecking = false }
+        // 自检要独占麦克风，先把自己停掉，否则自检结果会被「自己占自己」污染
+        let wasListening = isListening
+        if wasListening { stop() }
+        selfCheckReport = await MicSelfCheck.run()
+    }
+
     // MARK: - 实时通道（AVAudioEngine）
 
     /// 逐套音频配置尝试：配置通过 + 路由就位 + 引擎起来，三步都成才算成功。
     private func startStreaming(recognizer: SFSpeechRecognizer, failures: inout [String]) async throws {
-        for attempt in AudioSessionController.recordingCandidates {
+        for (index, attempt) in AudioSessionController.recordingCandidates.enumerated() {
             do {
-                try await AudioSessionController.shared.activate(attempt)
+                // 第一次不用先把会话放掉：没有任何东西要释放，反而会打乱刚建好的路由
+                try await AudioSessionController.shared.activate(attempt, resetFirst: index > 0)
 
                 let routeReady = await AudioSessionController.shared.waitForInputRoute()
                 let snapshot = AudioSessionController.shared.snapshot()
@@ -290,6 +326,10 @@ final class SpeechRecognitionService: ObservableObject {
 
     /// AVAudioEngine 全线失败时的另一条通道：AudioQueue 录音 → 每 4 秒切一段整段识别。
     /// 延迟约 4–6 秒，但能保证「至少能用」。
+    ///
+    /// 这里必须把两种失败分清楚，否则会误导排查方向：
+    /// - `prepareToRecord() == false`：文件/参数不合规，是 App 自己的问题；
+    /// - 会话能激活、路由在、`record()` 还是 false：才是系统层拒绝开麦。
     private func startSegmented(recognizer: SFSpeechRecognizer) async throws {
         let attempt = AudioSessionAttempt(
             category: .playAndRecord,
@@ -297,22 +337,81 @@ final class SpeechRecognitionService: ObservableObject {
             options: [.defaultToSpeaker],
             note: "分段兜底录音"
         )
-        try AudioSessionController.shared.apply(attempt)
 
-        let first = try makeRecorder()
-        guard first.record() else {
-            throw SegmentError.cannotRecord
+        var lastError: Error = SegmentError.cannotRecord
+        for variant in RecorderVariant.allCases {
+            for round in 0..<2 {
+                do {
+                    try await AudioSessionController.shared.activate(attempt, resetFirst: round > 0)
+                    let ready = await AudioSessionController.shared.waitForInputRoute(timeout: 0.8)
+                    guard ready else {
+                        throw SegmentError.routeMissing(AudioSessionController.shared.snapshot())
+                    }
+
+                    let candidate = try makeRecorder(variant: variant)
+                    let prepared = candidate.prepareToRecord()
+                    guard prepared else {
+                        throw SegmentError.prepareFailed(variant: variant.label)
+                    }
+                    guard candidate.record() else {
+                        throw SegmentError.cannotRecord
+                    }
+                    // 等 0.8 秒确认真的在写数据，不然「能创建但录不到」会被误判成成功
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    let time = candidate.currentTime
+                    guard time > 0.3 else {
+                        candidate.stop()
+                        throw SegmentError.noSamples(currentTime: time)
+                    }
+
+                    recorder = candidate
+                    recorderVariant = variant
+                    scheduleSegmentTimer()
+                    return
+                } catch {
+                    lastError = error
+                    teardownAudio()
+                    AudioSessionController.shared.deactivate()
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                }
+            }
         }
-        // 等 0.8 秒确认真的在写数据，不然「能创建但录不到」会被误判成成功
-        try? await Task.sleep(nanoseconds: 800_000_000)
-        guard first.currentTime > 0.3 else {
-            let time = first.currentTime
-            first.stop()
-            throw SegmentError.noSamples(currentTime: time)
+        throw lastError
+    }
+
+    enum RecorderVariant: String, CaseIterable {
+        case pcm16
+        case aac
+
+        var label: String {
+            switch self {
+            case .pcm16: return "PCM 16k 单声道 .wav"
+            case .aac: return "AAC 16k 单声道 .m4a"
+            }
         }
 
-        recorder = first
-        scheduleSegmentTimer()
+        var fileExtension: String { self == .pcm16 ? "wav" : "m4a" }
+
+        var settings: [String: Any] {
+            switch self {
+            case .pcm16:
+                return [
+                    AVFormatIDKey: Int(kAudioFormatLinearPCM),
+                    AVSampleRateKey: 16_000.0,
+                    AVNumberOfChannelsKey: 1,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMIsBigEndianKey: false,
+                ]
+            case .aac:
+                return [
+                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                    AVSampleRateKey: 16_000.0,
+                    AVNumberOfChannelsKey: 1,
+                    AVEncoderBitRateKey: 32_000,
+                ]
+            }
+        }
     }
 
     private func segmentedDirectory() -> URL {
@@ -321,20 +420,13 @@ final class SpeechRecognitionService: ObservableObject {
         return dir
     }
 
-    private func makeRecorder() throws -> AVAudioRecorder {
+    private func makeRecorder(variant: RecorderVariant) throws -> AVAudioRecorder {
         segmentIndex += 1
-        let url = segmentedDirectory().appendingPathComponent(String(format: "seg-%03d.wav", segmentIndex))
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatLinearPCM),
-            AVSampleRateKey: 16_000.0,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
-        ]
-        let recorder = try AVAudioRecorder(url: url, settings: settings)
+        let name = String(format: "seg-%03d", segmentIndex) + "." + variant.fileExtension
+        let url = segmentedDirectory().appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: url)
+        let recorder = try AVAudioRecorder(url: url, settings: variant.settings)
         recorder.isMeteringEnabled = false
-        recorder.prepareToRecord()
         return recorder
     }
 
@@ -354,7 +446,9 @@ final class SpeechRecognitionService: ObservableObject {
         let finished = current.url
 
         // 立刻开下一段，尽量少漏音；开不起来就等下一次
-        if let next = try? makeRecorder(), next.record() {
+        if let next = try? makeRecorder(variant: recorderVariant),
+           next.prepareToRecord(),
+           next.record() {
             recorder = next
         } else {
             recorder = nil
@@ -394,12 +488,18 @@ final class SpeechRecognitionService: ObservableObject {
 
     enum SegmentError: LocalizedError {
         case cannotRecord
+        case prepareFailed(String)
+        case routeMissing(String)
         case noSamples(currentTime: TimeInterval)
 
         var errorDescription: String? {
             switch self {
             case .cannotRecord:
-                return "AVAudioRecorder 起不来（record() 返回 false）：系统层拒绝了录音。"
+                return "AVAudioRecorder 起不来（record() 返回 false）：会话已激活、路由还在，但系统不给开麦。"
+            case .prepareFailed(let variant):
+                return "AVAudioRecorder 准备失败（prepareToRecord 返回 false，\(variant)）：文件参数不被接受，是 App 侧的配置问题。"
+            case .routeMissing(let snapshot):
+                return "分段通道拿不到输入路由（\(snapshot)）。"
             case .noSamples(let currentTime):
                 return "AVAudioRecorder 能创建但录不到声音（\(String(format: "%.2f", currentTime)) 秒）：麦克风可能真的被别的进程占着。"
             }

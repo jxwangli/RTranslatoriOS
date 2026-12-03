@@ -92,17 +92,17 @@ final class AudioSessionController {
 
     /// 带等待的激活。
     ///
-    /// 真机日志里出现过这个状态：`isInputAvailable = true`，但 `currentRoute.inputs` 是空的、
-    /// `inputNumberOfChannels = 0`——会话刚激活，系统还没把输入路由接上。
-    /// 这时候直接 `AVAudioEngine.start()` 一定报 `'!rec'`（561145187），而且五套配置都一样，
-    /// 看着像「麦克风被占用」，其实只是启动得太早。
-    ///
-    /// 所以：先放下旧 IO → 等 60ms → setCategory → setActive → 再等 80ms，
+    /// 先放下旧 IO → 等 60ms → setCategory → setActive → 再等 80ms，
     /// 之后由调用方 `waitForInputRoute()` 确认路由真的就位再启引擎。
-    func activate(_ attempt: AudioSessionAttempt) async throws {
+    ///
+    /// 第一次尝试不要先 deactivate：真机上连续 setActive(false)/(true) 会打乱路由，
+    /// 也容易把用户正在播的音乐掐掉。只有重试时才需要「先松手」。
+    func activate(_ attempt: AudioSessionAttempt, resetFirst: Bool = true) async throws {
         let session = AVAudioSession.sharedInstance()
-        try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        try? await Task.sleep(nanoseconds: 60_000_000)
+        if resetFirst {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+            try? await Task.sleep(nanoseconds: 60_000_000)
+        }
         try session.setCategory(attempt.category, mode: attempt.mode, options: attempt.options)
         try session.setActive(true, options: [])
         appliedAttempt = attempt
@@ -197,10 +197,22 @@ final class AudioSessionController {
         return ns.localizedDescription
     }
 
+    /// domain + code，方便直接对日志。
+    static func nsCode(_ error: Error) -> String {
+        let ns = error as NSError
+        return "(\(ns.domain) \(ns.code))"
+    }
+
+    /// 输入路由是不是已经就位（有输入端口且通道数 > 0）。
+    var isInputRouteReady: Bool {
+        let session = AVAudioSession.sharedInstance()
+        return !session.currentRoute.inputs.isEmpty && session.inputNumberOfChannels > 0
+    }
+
     static func codeText(_ code: Int) -> String? {
         switch code {
         case 561_145_187: // '!rec'
-            return "麦克风无法启动（561145187 / '!rec'）：常见原因是麦克风正被其他 App 占用（通话、会议、录音、语音输入），或蓝牙耳机把输入抢走了。"
+            return "麦克风无法启动（561145187 / '!rec'）：音频会话没能打开输入通道。"
         case 561_017_449: // '!pla'
             return "音频输出无法启动（561017449 / '!pla'）：输出路由被别的 App 占用或正在切换。"
         case 561_015_905: // '!act'
