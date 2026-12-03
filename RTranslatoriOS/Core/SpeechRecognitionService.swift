@@ -351,7 +351,7 @@ final class SpeechRecognitionService: ObservableObject {
                     let candidate = try makeRecorder(variant: variant)
                     let prepared = candidate.prepareToRecord()
                     guard prepared else {
-                        throw SegmentError.prepareFailed(variant: variant.label)
+                        throw SegmentError.prepareFailed(variant.label)
                     }
                     guard candidate.record() else {
                         throw SegmentError.cannotRecord
