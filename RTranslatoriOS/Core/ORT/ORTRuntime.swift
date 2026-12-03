@@ -304,8 +304,15 @@ final class ORTSession {
     }
 
     func run(inputs: [(name: String, value: ORTValue)], outputNames: [String]) throws -> [String: ORTValue] {
-        let inputCStrings = inputs.map { Array($0.name.utf8CString) }
-        let outputCStrings = outputNames.map { Array($0.utf8CString) }
+        // 名字必须真正驻留在堆上：把 `[CChar]` 临时转成 UnsafePointer 存进数组，
+        // 原数组在 Release 下可能已被提前释放，指针就成了悬垂指针，ORT 读到空串，
+        // 报 "input name cannot be empty"。
+        let inputCStrings: [UnsafeMutablePointer<CChar>] = inputs.map { strdup($0.name) }
+        let outputCStrings: [UnsafeMutablePointer<CChar>] = outputNames.map { strdup($0) }
+        defer {
+            inputCStrings.forEach { free($0) }
+            outputCStrings.forEach { free($0) }
+        }
         let inputNamePointers: [UnsafePointer<CChar>?] = inputCStrings.map { UnsafePointer($0) }
         let outputNamePointers: [UnsafePointer<CChar>?] = outputCStrings.map { UnsafePointer($0) }
         var inputValuePointers: [OpaquePointer?] = inputs.map { $0.value.handle }
