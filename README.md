@@ -54,8 +54,20 @@ RTranslatoriOS/
 ## 视频声音翻译与蓝牙输出
 
 - **可以做到**：视频在本 App 内播放时，用 `SFSpeechURLRecognitionRequest` 直接识别文件音轨 → 翻译 → TTS → 蓝牙耳机。工程已加入“视频音频”标签页与相册选视频、系统路由选择器。
-- **不能直接做到**：iOS 不允许 App 捕获其他 App（如视频网站、微信）的系统音频。可行替代是 ReplayKit 广播扩展（需用户从控制中心启动广播，且取决于对方 App 是否输出音频样本），或让视频源 App 配合。
+- **第三方 App 的系统音频**：已通过 ReplayKit 广播扩展实现（见下方“系统音频翻译”）。用户从控制中心启动广播扩展，扩展把 `.audioApp` 采样写入 App Group 共享环形缓冲，主 App 读取后识别翻译。受平台限制，DRM 内容或主动退出捕获的 App 无法获取。
 - **蓝牙耳机**：支持 HFP / A2DP / LE Audio 的耳机可被系统路由选中；HFP 兼容最好但音质较低，A2DP 音质更高但通常只用手机麦克风拾音。
+
+## 系统音频翻译（ReplayKit）
+
+参考 [voiceping-ai/ios-android-offline-speech-translation](https://github.com/voiceping-ai/ios-android-offline-speech-translation) 与研究文章 <https://voiceping.net/zh/blog/research-offline-speech-translation-app/>，加入了“系统音频”标签页：
+
+- `BroadcastExtension/SampleHandler.swift`：ReplayKit 广播上传扩展，把 `.audioApp` 采样重采样为 16kHz mono Float32。
+- `Core/SystemAudio/SharedAudioRingBuffer.swift`：App Group 容器内 mmap 的无锁单生产者/单消费者环形缓冲（30 秒容量）。
+- `Core/SystemAudio/DarwinNotifications.swift` + `SystemAudioSource.swift`：主 App 通过 Darwin 通知 + 轮询读取缓冲，送入 `SFSpeechRecognizer`（强制端侧识别），识别到完整语句后翻译并由 TTS 经蓝牙路由朗读。
+
+用法：在“系统音频”页点击广播选择器，或在控制中心启动“RTranslator 系统音频”广播，然后点“开始识别系统音频”。需在真机且已完成 App Group / 广播扩展签名配置后使用。
+
+> 注意：广播扩展是独立 target，需要 Apple Developer 证书配置 App Group（`group.com.rtranslator.ios`）与签名；当前 CI 产物是模拟器未签名版本，广播扩展需在真机工程里启用。
 
 ## 原版 ONNX 推理（已实现）
 

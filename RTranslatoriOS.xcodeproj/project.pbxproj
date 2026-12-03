@@ -52,9 +52,9 @@
 		5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/ORTRuntime.swift"; sourceTree = "<group>"; };
 		442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/SentencePieceTokenizer.swift"; sourceTree = "<group>"; };
 		6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/NLLBTranslator.swift"; sourceTree = "<group>"; };
-		356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SharedAudioRingBuffer.swift"; sourceTree = "<group>"; };
-		A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DarwinNotifications.swift"; sourceTree = "<group>"; };
-		7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudioSource.swift"; sourceTree = "<group>"; };
+		356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/SharedAudioRingBuffer.swift"; sourceTree = "<group>"; };
+		A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/DarwinNotifications.swift"; sourceTree = "<group>"; };
+		7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/SystemAudioSource.swift"; sourceTree = "<group>"; };
 		FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioRouteManager.swift"; sourceTree = "<group>"; };
 		3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoSpeechService.swift"; sourceTree = "<group>"; };
 		13DAFD955149199CD954C042 /* BluetoothConversationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothConversationService.swift"; sourceTree = "<group>"; };

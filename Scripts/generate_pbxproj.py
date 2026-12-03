@@ -85,6 +85,8 @@ def ref_path(path: str) -> str:
     """文件引用路径相对于其所在 Group。"""
     if path.startswith("Core/ORT/"):
         return "ORT/" + Path(path).name  # 相对 Core group 的子目录
+    if path.startswith("Core/SystemAudio/"):
+        return "SystemAudio/" + Path(path).name
     if path.startswith("Core/") or path.startswith("Features/") or path.startswith("Resources/"):
         return Path(path).name
     return path
