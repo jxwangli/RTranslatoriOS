@@ -17,16 +17,39 @@ struct SystemAudioTranslationView: View {
     @State private var target: Language = .chineseSimplified
     @State private var translatedText: String = ""
 
+    /// 三个状态：没开始 / 开始了但广播没连上 / 广播连通。
+    private var statusIcon: String {
+        guard audioSource.isActive else { return "rectangle.on.rectangle" }
+        return audioSource.isBroadcastRunning ? "waveform.path.ecg" : "hourglass"
+    }
+
+    private var statusColor: Color {
+        guard audioSource.isActive else { return .secondary }
+        return audioSource.isBroadcastRunning ? .green : .orange
+    }
+
+    private var statusTitle: String {
+        guard audioSource.isActive else { return "未开始" }
+        return audioSource.isBroadcastRunning ? "正在捕获系统音频" : "已开始识别，等待广播"
+    }
+
+    private var statusDetail: String {
+        guard audioSource.isActive else { return "先启动广播，再点下面的按钮" }
+        return audioSource.isBroadcastRunning
+            ? "广播已连接，声音来自其他 App"
+            : "控制中心里还没开广播，按下面的顺序操作"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section("音频来源") {
+                Section {
                     HStack {
-                        Image(systemName: audioSource.isActive ? "waveform.path.ecg" : "rectangle.on.rectangle")
-                            .foregroundStyle(audioSource.isActive ? .green : .secondary)
-                        VStack(alignment: .leading) {
-                            Text(audioSource.isActive ? "正在捕获系统音频" : "未捕获")
-                            Text("从控制中心启动“RTranslator 系统音频”广播")
+                        Image(systemName: statusIcon)
+                            .foregroundStyle(statusColor)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(statusTitle)
+                            Text(statusDetail)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -38,8 +61,16 @@ struct SystemAudioTranslationView: View {
                     }
 
                     if #available(iOS 16.0, *) {
-                        BroadcastPickerView()
-                            .frame(height: 40)
+                        HStack(spacing: 12) {
+                            BroadcastPickerView()
+                                .frame(width: 44, height: 44)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("点左边图标启动广播")
+                                Text("效果等同控制中心长按「屏幕录制」")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
 
                     Button {
@@ -50,10 +81,23 @@ struct SystemAudioTranslationView: View {
                     .disabled(audioSource.isActive)
 
                     if !SystemAudioSource.appGroupAvailable {
-                        Text("警告：App Group 不可用，请检查 entitlements 配置。")
+                        Text("当前签名没有 App Groups 能力，广播扩展与主 App 无法共享音频。")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
+                } header: {
+                    Text("音频来源")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("启动顺序")
+                            .font(.caption.bold())
+                        Text("1. 下拉打开控制中心，长按「屏幕录制」圆圈")
+                        Text("2. 在列表里选「RTranslator 系统音频」→「开始直播」")
+                        Text("3. 回到本页点「开始识别系统音频」")
+                        Text("列表里没有这一项，说明当前安装包没带广播扩展（它需要单独的扩展 target 和 App Groups 能力，免费证书不支持）。")
+                            .padding(.top, 2)
+                    }
+                    .font(.caption2)
                 }
 
                 Section("语言") {
@@ -93,8 +137,13 @@ struct SystemAudioTranslationView: View {
                 }
 
                 if let error = audioSource.errorMessage {
-                    Section("错误") {
+                    Section {
                         Text(error).foregroundStyle(.red)
+                    } header: {
+                        Text("错误")
+                    } footer: {
+                        Text("最常见的原因是广播没启动：控制中心 → 长按「屏幕录制」→ 选「RTranslator 系统音频」→ 开始直播，再回来重试。")
+                            .font(.caption2)
                     }
                 }
 
