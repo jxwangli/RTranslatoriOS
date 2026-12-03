@@ -73,6 +73,19 @@ final class MarianTranslator: @unchecked Sendable {
     private static let decoderFile = "decoder_model.onnx"
     private static let decoderWithPastFile = "decoder_with_past_model.onnx"
 
+    // MARK: - 诊断
+
+    /// 只在 `--selftest` 下打开：把加载与推理的关键节点打到 stderr。
+    ///
+    /// ONNX Runtime 是 C 代码，崩在里面的栈未必有符号；按阶段打点能直接定位
+    /// 是环境、会话、还是某一步推理出问题。
+    private static let traceEnabled = ProcessInfo.processInfo.arguments.contains("--selftest")
+
+    private func trace(_ message: @autoclosure () -> String) {
+        guard Self.traceEnabled else { return }
+        FileHandle.standardError.write(Data("MARIAN \(message())\n".utf8))
+    }
+
     // MARK: - 状态
 
     /// 模型搜索根目录，按顺序优先。第一个是 Documents（用户下载/导入的），
@@ -245,7 +258,9 @@ final class MarianTranslator: @unchecked Sendable {
 
     private func ensureEnvironment() throws {
         guard environment == nil else { return }
+        trace("creating ORT environment")
         environment = try ORTEnvironment()
+        trace("ORT environment ok")
     }
 
     private func loadPair(from source: Language, to target: Language) throws -> LoadedPair {
@@ -280,7 +295,9 @@ final class MarianTranslator: @unchecked Sendable {
         }
 
         let sourceTokenizer = try SentencePieceTokenizer(modelURL: sourceSPM)
+        trace("loaded source.spm pieces=\(sourceTokenizer.vocabularySize)")
         let targetTokenizer = try SentencePieceTokenizer(modelURL: targetSPM)
+        trace("loaded target.spm pieces=\(targetTokenizer.vocabularySize)")
 
         // `vocab.json` 是模型真正的 id 空间（两端合并的联合词表）。缺它就只能
         // 退回 spm 原生 id —— 对 opus-mt 这类模型会翻错，所以文件存在但解析失败
@@ -289,7 +306,18 @@ final class MarianTranslator: @unchecked Sendable {
         var vocabulary: MarianVocabulary?
         if FileManager.default.fileExists(atPath: vocabularyURL.path) {
             vocabulary = try MarianVocabulary(url: vocabularyURL)
+            trace("loaded vocab.json size=\(vocabulary?.size ?? -1) unk=\(vocabulary?.unkID ?? -1)")
+        } else {
+            trace("WARNING vocab.json 缺失，退回 spm 原生 id")
         }
+
+        trace("creating ORT sessions")
+        let encoder = try env.makeSession(modelPath: encoderURL.path)
+        trace("session encoder ok")
+        let decoder = try env.makeSession(modelPath: decoderURL.path)
+        trace("session decoder ok")
+        let decoderWithPast = try env.makeSession(modelPath: withPastURL.path)
+        trace("session decoder_with_past ok")
 
         let pair = LoadedPair(
             config: config,
@@ -297,11 +325,12 @@ final class MarianTranslator: @unchecked Sendable {
             targetTokenizer: targetTokenizer,
             vocabulary: vocabulary,
             sourceIDMap: vocabulary?.buildIDMap(for: sourceTokenizer),
-            encoder: try env.makeSession(modelPath: encoderURL.path),
-            decoder: try env.makeSession(modelPath: decoderURL.path),
-            decoderWithPast: try env.makeSession(modelPath: withPastURL.path)
+            encoder: encoder,
+            decoder: decoder,
+            decoderWithPast: decoderWithPast
         )
         pairCache[key] = pair
+        trace("pair ready \(key)")
         return pair
     }
 
@@ -332,6 +361,7 @@ final class MarianTranslator: @unchecked Sendable {
 
         // ---- 1. Encoder ----
         let sourceLength = sourceIDs.count
+        trace("encode \"\(text.prefix(24))\" spm=\(spmIDs.count) model=\(sourceLength) head=\(sourceIDs.prefix(6))")
         let sourceShape: [Int64] = [1, Int64(sourceLength)]
         let inputIDs = try env.createInt64Tensor(sourceIDs.map(Int64.init), shape: sourceShape)
         let attentionMask = try env.createInt64Tensor(
@@ -349,6 +379,7 @@ final class MarianTranslator: @unchecked Sendable {
         guard let encoderHidden = encoderOutputs["last_hidden_state"] else {
             throw TranslationError.invalidOutput("encoder 未返回 last_hidden_state")
         }
+        trace("encoder done")
 
         // ---- 2. 自回归解码 ----
         // optimum 导出的 `decoder_model.onnx` 是「首步」图：只有 input_ids /
@@ -410,6 +441,7 @@ final class MarianTranslator: @unchecked Sendable {
 
             let session = isFirstStep ? pair.decoder : pair.decoderWithPast
             let outputs = try session.run(inputs: inputs, outputNames: outputNames)
+            if isFirstStep { trace("decode step0 ok out=\(outputs.count)") }
             guard let logits = outputs["logits"] else {
                 throw TranslationError.invalidOutput("decoder 未返回 logits")
             }
@@ -474,6 +506,7 @@ final class MarianTranslator: @unchecked Sendable {
 
         // 解码器吐出的是**联合词表** id，必须用同一套词表还原文本；
         // 拿 `target.spm` 去解会拼出完全不相干的字。
+        trace("decode finished tokens=\(generated.count)")
         if let vocabulary = pair.vocabulary {
             return vocabulary.decode(generated)
         }

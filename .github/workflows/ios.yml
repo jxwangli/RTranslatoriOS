@@ -230,7 +230,10 @@ jobs:
 
           LOG=marian-selftest.log
           : > "$LOG"
-          xcrun simctl launch --console "$DEVICE" com.rtranslator.ios --selftest --engine=marian > "$LOG" 2>&1 &
+          # SWIFT_BACKTRACE 让 Swift 运行时在崩溃时打印带符号的调用栈，
+          # 否则崩在 ORT（C 代码）里只能看到一句「进程没了」。
+          SIMCTL_CHILD_SWIFT_BACKTRACE=enable=yes \
+            xcrun simctl launch --console "$DEVICE" com.rtranslator.ios --selftest --engine=marian > "$LOG" 2>&1 &
           APP_PID=$!
           SECONDS=0
           while kill -0 $APP_PID 2>/dev/null && [ $SECONDS -lt 900 ]; do sleep 3; done
@@ -274,7 +277,8 @@ jobs:
           echo "=== 应用日志 ==="
           BOOTED=$(python3 Scripts/booted-simulator.py) || { echo "无已启动模拟器"; exit 0; }
           xcrun simctl spawn "$BOOTED" log show --last 10m --style compact \
-            --predicate 'process == "RTranslatoriOS"' 2>/dev/null | tail -100 || true
+            --predicate 'process == "RTranslatoriOS" OR process == "ReportCrash" OR eventMessage CONTAINS "RTranslatoriOS"' \
+            2>/dev/null | grep -viE "com.apple.(UIKit|FrontBoard|BackBoard|KeyboardArbiter|network:activity|xpc)" | tail -120 || true
 
       - name: Upload log
         if: always()
