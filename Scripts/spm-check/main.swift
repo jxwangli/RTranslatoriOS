@@ -5,7 +5,7 @@ import Foundation
 //
 // 用法: spm-check <source.spm> [文本...]
 
-let arguments = Array(CommandLine.arguments.dropFirst())
+let arguments = Array(CommandLine.arguments.dropFirst()).filter { !$0.hasPrefix("--") }
 guard let path = arguments.first else {
     print("usage: spm-check <model> [text...]")
     exit(2)

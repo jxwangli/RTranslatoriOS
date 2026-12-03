@@ -1,0 +1,51 @@
+name: SentencePiece check
+
+# 单独的轻量流水线：只验证分词器，不建 App、不开模拟器。
+# 用来复现「加载 source.spm 就崩」的问题 —— 模拟器里进程被杀不留崩溃报告，
+# 放到 macOS 上跑能直接看到崩溃位置与耗时。
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    name: Tokenizer on macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch tokenizer files
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/zh
+          BASE="https://huggingface.co/Xenova/opus-mt-en-zh/resolve/main"
+          for f in source.spm target.spm config.json vocab.json; do
+            echo "==> $f"
+            curl -L --fail --retry 3 --max-time 300 -o "/tmp/zh/$f" "$BASE/$f"
+            ls -la "/tmp/zh/$f"
+          done
+
+      - name: Build spm-check
+        run: |
+          set -euo pipefail
+          mkdir -p build/spmcheck
+          cp RTranslatoriOS/Core/ORT/DebugTrace.swift build/spmcheck/
+          cp RTranslatoriOS/Core/ORT/SentencePieceTokenizer.swift build/spmcheck/
+          cp Scripts/spm-check/main.swift build/spmcheck/
+          swiftc -O -o build/spmcheck/spm-check build/spmcheck/*.swift
+          echo "built"
+
+      - name: Run source.spm
+        run: |
+          set -uo pipefail
+          echo "--- source.spm ---"
+          time ./build/spmcheck/spm-check --selftest /tmp/zh/source.spm
+
+      - name: Run target.spm
+        run: |
+          set -uo pipefail
+          echo "--- target.spm ---"
+          time ./build/spmcheck/spm-check --selftest /tmp/zh/target.spm
