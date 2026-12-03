@@ -131,29 +131,54 @@ final class ModelManager: ObservableObject {
         modelsDirectory.appendingPathComponent("Marian", isDirectory: true)
     }
 
-    /// 已装齐三个 ONNX 文件的语言对，例如 ["en-zh", "zh-en"]。
-    var installedMarianPairs: [String] {
-        let root = marianRootDirectory
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
+    /// 随 App 包内置的语言对目录（Resources/Models/Marian 被整体拷进 bundle）。
+    var bundledMarianRootDirectory: URL? {
+        guard let resource = Bundle.main.resourceURL else { return nil }
+        let url = resource.appendingPathComponent("Marian", isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else { return nil }
+        return url
+    }
+
+    private static let marianRequiredFiles = [
+        "encoder_model.onnx",
+        "decoder_model.onnx",
+        "decoder_with_past_model.onnx"
+    ]
+
+    private func completePairs(in root: URL?) -> [String] {
+        guard let root,
+              let entries = try? FileManager.default.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+              ) else { return [] }
 
         return entries.compactMap { entry -> String? in
             guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else {
                 return nil
             }
-            let required = [
-                "encoder_model.onnx",
-                "decoder_model.onnx",
-                "decoder_with_past_model.onnx"
-            ]
-            let complete = required.allSatisfy {
+            let complete = Self.marianRequiredFiles.allSatisfy {
                 FileManager.default.fileExists(atPath: entry.appendingPathComponent($0).path)
             }
             return complete ? entry.lastPathComponent : nil
-        }.sorted()
+        }
+    }
+
+    /// 内置在安装包里的语言对，例如 ["en-zh", "zh-en"]。
+    var bundledMarianPairs: [String] {
+        completePairs(in: bundledMarianRootDirectory).sorted()
+    }
+
+    /// 已在 Documents 里另外装的语言对。
+    var downloadedMarianPairs: [String] {
+        completePairs(in: marianRootDirectory).sorted()
+    }
+
+    /// 可用的语言对 = 内置 + 用户下载。
+    var installedMarianPairs: [String] {
+        Array(Set(bundledMarianPairs + downloadedMarianPairs)).sorted()
     }
 
     func isMarianPairInstalled(from source: Language, to target: Language) -> Bool {
@@ -161,7 +186,13 @@ final class ModelManager: ObservableObject {
         return installedMarianPairs.contains(identifier)
     }
 
+    /// 是否随包内置（内置的不可删除）。
+    func isMarianPairBundled(identifier: String) -> Bool {
+        bundledMarianPairs.contains(identifier)
+    }
+
     func missingMarianFiles(from source: Language, to target: Language) -> [String] {
+        if isMarianPairInstalled(from: source, to: target) { return [] }
         let directory = marianRootDirectory
             .appendingPathComponent("\(source.rawValue)-\(target.rawValue)", isDirectory: true)
         return Self.marianFileNames.filter {

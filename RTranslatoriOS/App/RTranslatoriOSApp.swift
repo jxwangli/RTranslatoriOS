@@ -11,6 +11,12 @@ struct RTranslatoriOSApp: App {
             ContentView()
                 .environmentObject(engineState)
                 .environmentObject(audioRoute)
+                .background {
+                    // iOS 18–25 上 Apple 翻译引擎要靠这个 0 尺寸视图拿到 TranslationSession
+                    if #available(iOS 18.0, *) {
+                        AppleTranslationBridgeHost()
+                    }
+                }
         }
     }
 }

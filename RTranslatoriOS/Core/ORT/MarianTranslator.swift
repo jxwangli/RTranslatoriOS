@@ -65,22 +65,43 @@ final class MarianTranslator: @unchecked Sendable {
 
     // MARK: - 状态
 
-    private let rootDirectory: URL
+    /// 模型搜索根目录，按顺序优先。第一个是 Documents（用户下载/导入的），
+    /// 第二个是 App 包内置目录（随 ipa 一起安装，零操作可用）。
+    private let roots: [URL]
     private let lock = NSLock()
     private var environment: ORTEnvironment?
     private var pairCache: [String: LoadedPair] = [:]
 
     init(rootDirectory: URL) {
-        self.rootDirectory = rootDirectory
+        self.roots = [rootDirectory]
+    }
+
+    init(searchRoots: [URL]) {
+        self.roots = searchRoots
     }
 
     static let shared: MarianTranslator = {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let root = documents
-            .appendingPathComponent("RTranslatorModels", isDirectory: true)
-            .appendingPathComponent("Marian", isDirectory: true)
-        return MarianTranslator(rootDirectory: root)
+        var roots: [URL] = [
+            documents
+                .appendingPathComponent("RTranslatorModels", isDirectory: true)
+                .appendingPathComponent("Marian", isDirectory: true)
+        ]
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("Marian", isDirectory: true) {
+            roots.append(bundled)
+        }
+        return MarianTranslator(searchRoots: roots)
     }()
+
+    /// 用户可写入的目录（下载/导入目标）。
+    var writableRoot: URL {
+        roots[0]
+    }
+
+    /// App 包内置模型目录，没有则为 nil。
+    var bundledRoot: URL? {
+        roots.count > 1 ? roots[1] : nil
+    }
 
     // MARK: - 安装检测
 
@@ -88,19 +109,42 @@ final class MarianTranslator: @unchecked Sendable {
         "\(source.rawValue)-\(target.rawValue)"
     }
 
+    /// 用户目录里的语言对路径（可能还不存在）。
     func directory(for source: Language, to target: Language) -> URL {
-        rootDirectory.appendingPathComponent(
+        writableRoot.appendingPathComponent(
             Self.pairIdentifier(from: source, to: target),
             isDirectory: true
         )
     }
 
-    /// 单个语言对目录是否含齐三个 ONNX 文件。
-    func isPairInstalled(from source: Language, to target: Language) -> Bool {
-        let base = directory(for: source, to: target)
-        return [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile].allSatisfy {
-            FileManager.default.fileExists(atPath: base.appendingPathComponent($0).path)
+    /// 实际可用的语言对目录：先找用户目录，再找内置目录。
+    func installedDirectory(for source: Language, to target: Language) -> URL? {
+        let name = Self.pairIdentifier(from: source, to: target)
+        for root in roots {
+            let candidate = root.appendingPathComponent(name, isDirectory: true)
+            let complete = [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile].allSatisfy {
+                FileManager.default.fileExists(atPath: candidate.appendingPathComponent($0).path)
+            }
+            if complete { return candidate }
         }
+        return nil
+    }
+
+    /// 该语言对是否随包内置（用户不可删除）。
+    func isBundledPair(from source: Language, to target: Language) -> Bool {
+        guard let bundled = bundledRoot else { return false }
+        let candidate = bundled.appendingPathComponent(
+            Self.pairIdentifier(from: source, to: target),
+            isDirectory: true
+        )
+        return [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile].allSatisfy {
+            FileManager.default.fileExists(atPath: candidate.appendingPathComponent($0).path)
+        }
+    }
+
+    /// 单个语言对是否含齐三个 ONNX 文件（用户目录或内置均可）。
+    func isPairInstalled(from source: Language, to target: Language) -> Bool {
+        installedDirectory(for: source, to: target) != nil
     }
 
     /// 给定语言对是否可通过直接模型或英语中转完成翻译。
@@ -121,8 +165,9 @@ final class MarianTranslator: @unchecked Sendable {
         return nil
     }
 
-    /// 描述缺失的文件，用于设置页提示。
+    /// 描述缺失的文件，用于设置页提示。已内置则视为不缺。
     func missingFiles(from source: Language, to target: Language) -> [String] {
+        if isPairInstalled(from: source, to: target) { return [] }
         let base = directory(for: source, to: target)
         var missing: [String] = []
         for name in [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile, "config.json", "source.spm", "target.spm"] {
@@ -173,7 +218,11 @@ final class MarianTranslator: @unchecked Sendable {
             throw TranslationError.notReady("ONNX Runtime 环境未创建")
         }
 
-        let base = directory(for: source, to: target)
+        guard let base = installedDirectory(for: source, to: target) else {
+            throw TranslationError.modelMissing(
+                "\(source.rawValue)→\(target.rawValue) 既未内置也未安装"
+            )
+        }
         let encoderURL = base.appendingPathComponent(Self.encoderFile)
         let decoderURL = base.appendingPathComponent(Self.decoderFile)
         let withPastURL = base.appendingPathComponent(Self.decoderWithPastFile)
@@ -233,11 +282,11 @@ final class MarianTranslator: @unchecked Sendable {
         }
 
         // ---- 2. 自回归解码 ----
+        // optimum 导出的 `decoder_model.onnx` 是「首步」图：只有 input_ids /
+        // encoder_attention_mask / encoder_hidden_states 三个输入，不接受 KV cache。
+        // 从第二步开始换成 `decoder_with_past_model.onnx`，由它接收 past_key_values.*。
         let config = pair.config
         let layers = max(config.decoderLayers, 1)
-        let heads = Int64(max(config.decoderHeads, 1))
-        let headDim = Int64(config.headDim)
-        let emptyPastShape: [Int64] = [1, heads, 0, headDim]
 
         var generated: [Int] = []
         var currentToken = config.decoderStartTokenID
@@ -257,17 +306,6 @@ final class MarianTranslator: @unchecked Sendable {
 
             if isFirstStep {
                 inputs.append((name: "encoder_hidden_states", value: encoderHidden))
-                // 首步四类 KV 都是空序列；同一个 ORTValue 可复用作多个输入。
-                let emptyDecoderKey = try env.createZeroFloatTensor(shape: emptyPastShape)
-                let emptyDecoderValue = try env.createZeroFloatTensor(shape: emptyPastShape)
-                let emptyEncoderKey = try env.createZeroFloatTensor(shape: emptyPastShape)
-                let emptyEncoderValue = try env.createZeroFloatTensor(shape: emptyPastShape)
-                for layer in 0..<layers {
-                    inputs.append((name: "past_key_values.\(layer).decoder.key", value: emptyDecoderKey))
-                    inputs.append((name: "past_key_values.\(layer).decoder.value", value: emptyDecoderValue))
-                    inputs.append((name: "past_key_values.\(layer).encoder.key", value: emptyEncoderKey))
-                    inputs.append((name: "past_key_values.\(layer).encoder.value", value: emptyEncoderValue))
-                }
             } else {
                 for layer in 0..<layers {
                     let decoderKey = "present.\(layer).decoder.key"

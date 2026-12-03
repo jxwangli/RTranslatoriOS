@@ -16,6 +16,7 @@ SOURCES = [
     "Core/TranslationEngine.swift",
     "Core/MockTranslationEngine.swift",
     "Core/AppleTranslationEngine.swift",
+    "Core/AppleTranslationBridge.swift",
     "Core/ONNXTranslationEngine.swift",
     "Core/MarianTranslationEngine.swift",
     "Core/EngineState.swift",
@@ -44,6 +45,10 @@ SOURCES = [
 PLIST = "App/Info.plist"
 ASSETS = "Resources/Assets.xcassets"
 ASSETS_NAME = Path(ASSETS).name
+
+# 内置模型目录：作为 folder reference 整体拷进 bundle（bundle 内目录名 Marian）
+MODELS = "Resources/Models/Marian"
+MODELS_NAME = "Marian"
 
 PRODUCT = "RTranslatoriOS.app"
 
@@ -77,6 +82,8 @@ source_build_files = [(p, oid("build:" + p), oid("file:" + p)) for p in SOURCES]
 plist_ref = oid("file:" + PLIST)
 assets_ref = oid("file:" + ASSETS)
 assets_build = oid("build:" + ASSETS)
+models_ref = oid("file:" + MODELS)
+models_build = oid("build:" + MODELS)
 
 
 def q(s: str) -> str:
@@ -120,6 +127,7 @@ lines.append("/* Begin PBXBuildFile section */")
 for path, bid, fid_ in source_build_files:
     lines.append(build_file_line(path, bid, fid_))
 lines.append(f'\t\t{assets_build} /* Assets.xcassets in Resources */ = {{isa = PBXBuildFile; fileRef = {assets_ref} /* Assets.xcassets */; }};')
+lines.append(f'\t\t{models_build} /* Marian in Resources */ = {{isa = PBXBuildFile; fileRef = {models_ref} /* Marian */; }};')
 lines.append("/* End PBXBuildFile section */")
 
 # PBXFileReference
@@ -138,6 +146,10 @@ lines.append(
 lines.append(
     f'\t\t{assets_ref} /* Assets.xcassets */ = {{isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; '
     f'path = "{ASSETS_NAME}"; sourceTree = "<group>"; }};'
+)
+lines.append(
+    f'\t\t{models_ref} /* Marian */ = {{isa = PBXFileReference; lastKnownFileType = folder; '
+    f'name = {MODELS_NAME}; path = "Models/Marian"; sourceTree = "<group>"; }};'
 )
 lines.append(
     f'\t\t{ids["product_ref"]} /* {PRODUCT} */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; '
@@ -212,6 +224,7 @@ lines.append(
     f'\t\t\tisa = PBXGroup;\n'
     f'\t\t\tchildren = (\n'
     f'\t\t\t\t{assets_ref} /* Assets.xcassets */,\n'
+    f'\t\t\t\t{models_ref} /* Marian */,\n'
     f'\t\t\t);\n'
     f'\t\t\tpath = Resources;\n'
     f'\t\t\tsourceTree = "<group>";\n'
@@ -297,6 +310,7 @@ lines.append(
     f'\t\t\tbuildActionMask = 2147483647;\n'
     f'\t\t\tfiles = (\n'
     f'\t\t\t\t{assets_build} /* Assets.xcassets in Resources */,\n'
+    f'\t\t\t\t{models_build} /* Marian in Resources */,\n'
     f'\t\t\t);\n'
     f'\t\t\trunOnlyForDeploymentPostprocessing = 0;\n'
     f'\t\t}};'

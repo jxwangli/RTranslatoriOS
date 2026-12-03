@@ -11,6 +11,7 @@ enum TranslationEngineError: LocalizedError {
     case notImplemented
     case modelMissing(String)
     case emptyInput
+    case engineUnavailable(String)
 
     var errorDescription: String? {
         switch self {
@@ -22,6 +23,8 @@ enum TranslationEngineError: LocalizedError {
             return "缺少模型文件：\(key)。请在设置中下载或手动导入。"
         case .emptyInput:
             return "请输入要翻译的内容。"
+        case .engineUnavailable(let detail):
+            return "翻译引擎暂不可用：\(detail)"
         }
     }
 }

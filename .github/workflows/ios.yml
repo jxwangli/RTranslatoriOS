@@ -4,6 +4,20 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      models:
+        description: '是否把 opus-mt 模型打进 ipa'
+        type: choice
+        default: 'true'
+        options: ['true', 'false']
+      quant:
+        description: '模型量化精度'
+        type: choice
+        default: 'int8'
+        options: ['int8', 'fp32']
+      pairs:
+        description: '内置语言对（空格分隔）'
+        default: 'en-zh zh-en'
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -11,7 +25,7 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1) 模拟器版：不需要任何证书，产物可直接拖进 iOS Simulator 运行
+  # 1) 模拟器版：不需要证书，产物可直接拖进 iOS Simulator
   # ---------------------------------------------------------------------------
   simulator:
     name: Build for iOS Simulator
@@ -58,19 +72,23 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # 2) 真机版 IPA
-  #    - 有证书 Secrets → 直接产出可安装的签名 ipa（development / ad-hoc / app-store）
-  #    - 没有证书      → 产出未签名 ipa，供 Sideloadly / AltStore / TrollStore 重签安装
+  # 2) 真机 IPA
+  #    - 有证书 Secrets → 额外产出可直接安装的签名 ipa
+  #    - 没有证书      → 未签名 ipa，供 Sideloadly / AltStore / TrollStore 重签
+  #    - models=true   → opus-mt 模型内置进包，装完即用
   # ---------------------------------------------------------------------------
   device-ipa:
     name: Build device IPA
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID || 'com.rtranslator.ios' }}
       TEAM_ID: ${{ secrets.TEAM_ID }}
       PROFILE_NAME: ${{ secrets.PROFILE_NAME }}
       EXPORT_METHOD: ${{ secrets.EXPORT_METHOD || 'ad-hoc' }}
+      WITH_MODELS: ${{ github.event_name == 'workflow_dispatch' && inputs.models || 'true' }}
+      MODEL_QUANT: ${{ github.event_name == 'workflow_dispatch' && inputs.quant || 'int8' }}
+      MODEL_PAIRS: ${{ github.event_name == 'workflow_dispatch' && inputs.pairs || 'en-zh zh-en' }}
 
     steps:
       - name: Checkout
@@ -81,6 +99,15 @@ jobs:
 
       - name: Fetch ONNX Runtime (device slice)
         run: bash Scripts/fetch-ort.sh device
+
+      - name: Fetch opus-mt models into bundle resources
+        if: ${{ env.WITH_MODELS == 'true' }}
+        run: |
+          set -euo pipefail
+          MODEL_QUANT="$MODEL_QUANT" bash Scripts/fetch-models.sh ${MODEL_PAIRS}
+          echo "--- 模型目录 ---"
+          du -sh RTranslatoriOS/Resources/Models/Marian
+          find RTranslatoriOS/Resources/Models/Marian -maxdepth 2 -type f | sort
 
       - name: Build (iOS device, unsigned)
         run: |
@@ -97,24 +124,38 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             build
 
-      - name: Verify binary architecture
+      - name: Verify binary & bundled models
         run: |
           set -euo pipefail
           APP="build/Device/Build/Products/Release-iphoneos/RTranslatoriOS.app"
           ls -la "$APP"
           file "$APP/RTranslatoriOS"
           lipo -info "$APP/RTranslatoriOS"
-          # 确认主二进制是 arm64 真机架构，而不是 x86_64 模拟器架构
           lipo -info "$APP/RTranslatoriOS" | grep -q "arm64" || (echo "not an arm64 device build"; exit 1)
 
-      - name: Package unsigned IPA
+          if [ "$WITH_MODELS" = "true" ]; then
+            echo "--- bundle 内模型 ---"
+            du -sh "$APP/Marian"
+            for pair in ${MODEL_PAIRS}; do
+              for f in encoder_model.onnx decoder_model.onnx decoder_with_past_model.onnx config.json source.spm target.spm; do
+                test -f "$APP/Marian/$pair/$f" || { echo "missing $pair/$f in bundle"; exit 1; }
+              done
+              echo "OK $pair"
+            done
+          fi
+
+      - name: Package IPA
         run: |
           set -euo pipefail
           rm -rf Payload && mkdir -p Payload
           cp -R build/Device/Build/Products/Release-iphoneos/RTranslatoriOS.app Payload/
-          zip -qry "RTranslatoriOS-unsigned.ipa" Payload
-          ls -la RTranslatoriOS-unsigned.ipa
-          unzip -l RTranslatoriOS-unsigned.ipa | head -20
+          VARY=""
+          if [ "$WITH_MODELS" != "true" ]; then VARY="-lite"; fi
+          IPA="RTranslatoriOS-unsigned${VARY}.ipa"
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
+          unzip -l "$IPA" | head -12
+          echo "IPA_NAME=$IPA" >> "$GITHUB_ENV"
 
       - name: Import signing certificate
         if: ${{ env.TEAM_ID != '' }}
@@ -143,15 +184,11 @@ jobs:
             > "$HOME/Library/MobileDevice/Provisioning Profiles/profile.mobileprovision"
 
           security find-identity -v -p codesigning "$KEYCHAIN"
-          echo "provisioned bundle ids:"
-          security cms -D -i "$HOME/Library/MobileDevice/Provisioning Profiles/profile.mobileprovision" \
-            | plutil -extract Entitlements.application-identifier raw - 2>/dev/null || true
 
       - name: Archive and export signed IPA
         if: ${{ env.TEAM_ID != '' }}
         run: |
           set -euo pipefail
-          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
           xcodebuild \
             -project RTranslatoriOS.xcodeproj \
             -scheme RTranslatoriOS \
@@ -199,24 +236,22 @@ jobs:
         if: ${{ hashFiles('RTranslatoriOS-signed.ipa') != '' }}
         run: |
           set -euo pipefail
-          ls -la RTranslatoriOS-signed.ipa
+          ls -lh RTranslatoriOS-signed.ipa
           rm -rf /tmp/checksigned && mkdir -p /tmp/checksigned
           unzip -q RTranslatoriOS-signed.ipa -d /tmp/checksigned
           codesign -dv --verbose=4 /tmp/checksigned/Payload/RTranslatoriOS.app 2>&1 | head -20
           codesign --verify --deep --strict /tmp/checksigned/Payload/RTranslatoriOS.app && echo "signature OK"
-          # 把嵌入的 mobileprovision 抽出来供核对（设备 UDID / 过期时间）
           if [ -f /tmp/checksigned/Payload/RTranslatoriOS.app/embedded.mobileprovision ]; then
             security cms -D -i /tmp/checksigned/Payload/RTranslatoriOS.app/embedded.mobileprovision \
               > /tmp/profile.plist || true
             plutil -extract ExpirationDate raw /tmp/profile.plist 2>/dev/null || true
-            plutil -extract ProvisionedDevices raw /tmp/profile.plist 2>/dev/null | head -5 || true
           fi
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: RTranslatoriOS-unsigned-ipa
-          path: RTranslatoriOS-unsigned.ipa
+          path: RTranslatoriOS-unsigned*.ipa
           if-no-files-found: error
 
       - name: Upload signed IPA
@@ -234,12 +269,13 @@ jobs:
             echo ""
             echo "| 产物 | 说明 |"
             echo "| --- | --- |"
-            echo "| RTranslatoriOS-unsigned.ipa | 未签名，需 Sideloadly / AltStore / TrollStore 重签后安装 |"
+            if [ -n "${IPA_NAME:-}" ]; then
+              echo "| \`$IPA_NAME\` ($(du -h "$IPA_NAME" | cut -f1)) | 未签名，需 Sideloadly / AltStore / TrollStore 重签 |"
+            fi
             if [ -f RTranslatoriOS-signed.ipa ]; then
-              echo "| RTranslatoriOS-signed.ipa | 已用你的证书签名（$EXPORT_METHOD），可直接安装 |"
-            else
-              echo "| (无签名 ipa) | 未配置 TEAM_ID / P12_BASE64 / PROVISIONING_PROFILE_BASE64 |"
+              echo "| \`RTranslatoriOS-signed.ipa\` | 已用你的证书签名（$EXPORT_METHOD），可直接安装 |"
             fi
             echo ""
-            echo "Bundle ID: \`$BUNDLE_ID\`"
+            echo "- 内置模型：**${WITH_MODELS}**（${MODEL_QUANT}）：\`${MODEL_PAIRS:-无}\`"
+            echo "- Bundle ID: \`$BUNDLE_ID\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -66,7 +66,7 @@ struct SettingsView: View {
 
     private var marianSection: some View {
         Section("Marian 模型（按语言对）") {
-            Text("每个语言对约 30–80 MB，是 RTranslator v3 同源的 Marian 架构。缺直连模型时自动经英语中转。")
+            Text("中英双向已随安装包内置，装完即用。每个语言对约 400 MB（int8 量化），是 RTranslator v3 同源的 Marian 架构。缺直连模型时自动经英语中转。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -79,13 +79,23 @@ struct SettingsView: View {
                         Image(systemName: "checkmark.seal.fill")
                             .foregroundStyle(.green)
                         Text(pair)
-                        Spacer()
-                        Button(role: .destructive) {
-                            modelManager.removeMarianPair(identifier: pair)
-                        } label: {
-                            Image(systemName: "trash")
+                        if modelManager.isMarianPairBundled(identifier: pair) {
+                            Text("内置")
+                                .font(.caption2)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.green.opacity(0.15), in: Capsule())
+                                .foregroundStyle(.green)
                         }
-                        .buttonStyle(.borderless)
+                        Spacer()
+                        if !modelManager.isMarianPairBundled(identifier: pair) {
+                            Button(role: .destructive) {
+                                modelManager.removeMarianPair(identifier: pair)
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                        }
                     }
                 }
             }

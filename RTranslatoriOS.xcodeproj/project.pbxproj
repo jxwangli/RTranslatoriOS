@@ -13,6 +13,7 @@
 		E7AA779C42FFE6C353C7E982 /* TranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CA296B8FB9845F7DF3CC095 /* TranslationEngine.swift */; };
 		646EFF0EAA9C6D02DAB36ADA /* MockTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986A4D0515E28B1E784F1F58 /* MockTranslationEngine.swift */; };
 		75523F6B25ECFF3A1EFAF1C8 /* AppleTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3765A08EA41D5E9EC7DFF85D /* AppleTranslationEngine.swift */; };
+		73FA20DBC08FBAF9236382BE /* AppleTranslationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9793F53AF7AB51C266F01362 /* AppleTranslationBridge.swift */; };
 		888781C14B9C5FE8C20F3E9F /* ONNXTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */; };
 		DCEBF50AF1BD5F60BE3E1955 /* MarianTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D50A04E47EC298EF3C17C0E /* MarianTranslationEngine.swift */; };
 		9B9AD98B0E212E687355C7C6 /* EngineState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B41449412D8A47B7AA20A8 /* EngineState.swift */; };
@@ -37,6 +38,7 @@
 		CA532A5D180D883FC6798179 /* VideoAudioTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */; };
 		08523101D933561F6E83D643 /* SystemAudioTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55428D3DB67638ECE25AAE56 /* SystemAudioTranslationView.swift */; };
 		5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0DB7571B8334F5E7680A9B20 /* Assets.xcassets */; };
+		A7503704CC8FC7EAC10B5FAA /* Marian in Resources */ = {isa = PBXBuildFile; fileRef = 7FDAB67ADA34C30E1F44A5E3 /* Marian */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +48,7 @@
 		7CA296B8FB9845F7DF3CC095 /* TranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TranslationEngine.swift"; sourceTree = "<group>"; };
 		986A4D0515E28B1E784F1F58 /* MockTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MockTranslationEngine.swift"; sourceTree = "<group>"; };
 		3765A08EA41D5E9EC7DFF85D /* AppleTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppleTranslationEngine.swift"; sourceTree = "<group>"; };
+		9793F53AF7AB51C266F01362 /* AppleTranslationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppleTranslationBridge.swift"; sourceTree = "<group>"; };
 		82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ONNXTranslationEngine.swift"; sourceTree = "<group>"; };
 		7D50A04E47EC298EF3C17C0E /* MarianTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MarianTranslationEngine.swift"; sourceTree = "<group>"; };
 		08B41449412D8A47B7AA20A8 /* EngineState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EngineState.swift"; sourceTree = "<group>"; };
@@ -71,6 +74,7 @@
 		55428D3DB67638ECE25AAE56 /* SystemAudioTranslationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudioTranslationView.swift"; sourceTree = "<group>"; };
 		5E389DD53DECE08FA9D8E05A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App/Info.plist"; sourceTree = "<group>"; };
 		0DB7571B8334F5E7680A9B20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		7FDAB67ADA34C30E1F44A5E3 /* Marian */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Marian; path = "Models/Marian"; sourceTree = "<group>"; };
 		6EAE056A08BF395F7E4982C0 /* RTranslatoriOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RTranslatoriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -113,6 +117,7 @@
 				7CA296B8FB9845F7DF3CC095 /* TranslationEngine.swift */,
 				986A4D0515E28B1E784F1F58 /* MockTranslationEngine.swift */,
 				3765A08EA41D5E9EC7DFF85D /* AppleTranslationEngine.swift */,
+				9793F53AF7AB51C266F01362 /* AppleTranslationBridge.swift */,
 				82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */,
 				7D50A04E47EC298EF3C17C0E /* MarianTranslationEngine.swift */,
 				08B41449412D8A47B7AA20A8 /* EngineState.swift */,
@@ -151,6 +156,7 @@
 			isa = PBXGroup;
 			children = (
 				0DB7571B8334F5E7680A9B20 /* Assets.xcassets */,
+				7FDAB67ADA34C30E1F44A5E3 /* Marian */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -222,6 +228,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */,
+				A7503704CC8FC7EAC10B5FAA /* Marian in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -238,6 +245,7 @@
 				E7AA779C42FFE6C353C7E982 /* TranslationEngine.swift in Sources */,
 				646EFF0EAA9C6D02DAB36ADA /* MockTranslationEngine.swift in Sources */,
 				75523F6B25ECFF3A1EFAF1C8 /* AppleTranslationEngine.swift in Sources */,
+				73FA20DBC08FBAF9236382BE /* AppleTranslationBridge.swift in Sources */,
 				888781C14B9C5FE8C20F3E9F /* ONNXTranslationEngine.swift in Sources */,
 				DCEBF50AF1BD5F60BE3E1955 /* MarianTranslationEngine.swift in Sources */,
 				9B9AD98B0E212E687355C7C6 /* EngineState.swift in Sources */,
