@@ -53,10 +53,12 @@ enum SelfTest {
     static func run(
         engine: TranslationEngine,
         items: [Item]? = nil,
+        onStart: (@MainActor (Item) -> Void)? = nil,
         onResult: (@MainActor (Result) -> Void)? = nil
     ) async -> [Result] {
         var results: [Result] = []
         for item in items ?? Self.items {
+            onStart?(item)
             let started = Date()
             let result: Result
             do {
@@ -105,7 +107,10 @@ enum SelfTest {
             emit("SELFTEST ITEMS \(items.count)/\(Self.items.count) 个语言对已安装")
         }
 
-        let results = await run(engine: engine, items: items) { result in
+        let results = await run(engine: engine, items: items, onStart: { item in
+            // 先打出「要跑哪一句」，万一推理过程崩了，日志里也能看到断点。
+            emit("SELFTEST TRY \(item.pair) | \(item.text)")
+        }) { result in
             if let output = result.output {
                 emit(String(
                     format: "SELFTEST %@ OK %.2fs | %@ | %@",

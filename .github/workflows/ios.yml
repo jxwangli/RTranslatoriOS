@@ -252,12 +252,38 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Dump diagnostics if no result
+        if: always()
+        run: |
+          set -uo pipefail
+          if grep -q "SELFTEST DONE" marian-selftest.log 2>/dev/null; then
+            echo "自检正常结束，跳过诊断"
+            exit 0
+          fi
+
+          exec > >(tee diagnostics.txt) 2>&1
+
+          echo "=== 崩溃报告 ==="
+          ls -lt ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5 || true
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -2); do
+            echo "--- $f"
+            head -c 6000 "$f" || true
+            echo
+          done
+
+          echo "=== 应用日志 ==="
+          BOOTED=$(python3 Scripts/booted-simulator.py) || { echo "无已启动模拟器"; exit 0; }
+          xcrun simctl spawn "$BOOTED" log show --last 10m --style compact \
+            --predicate 'process == "RTranslatoriOS"' 2>/dev/null | tail -100 || true
+
       - name: Upload log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: marian-selftest-log
-          path: marian-selftest.log
+          path: |
+            marian-selftest.log
+            diagnostics.txt
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
