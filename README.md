@@ -77,6 +77,8 @@ RTranslator v2/v3 的关键组件：
 - 本骨架代码：Apache-2.0，与 RTranslator 主项目一致。
 - RTranslator 模型与第三方库有各自许可证，尤其 NLLB 标注为非商用；商业上架前请逐个核对。
 
-## 与 GitHub 同步
+## 仓库地址
 
-当前成果已在本地工作区生成。由于当前会话的 GitHub 连接需要先完成授权选择，完成后即可把本目录推送到新建仓库。
+https://github.com/jxwangli/RTranslatoriOS
+
+本工程已推送到上述仓库，默认分支为 `main`。
