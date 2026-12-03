@@ -37,6 +37,9 @@ final class EngineState: ObservableObject {
     }
 
     @Published var kind: EngineKind = {
+        // 启动参数可强制指定引擎，例如 `--engine=marian`。
+        // 模拟器上 Apple 翻译框架不可用，只能靠它来验证其他引擎。
+        if let override = EngineState.launchOverride() { return override }
         #if canImport(Translation)
         if #available(iOS 18.0, *) {
             return .apple
@@ -44,6 +47,16 @@ final class EngineState: ObservableObject {
         #endif
         return .mock
     }()
+
+    /// 解析 `--engine=<kind>` 启动参数。
+    private static func launchOverride() -> EngineKind? {
+        let prefix = "--engine="
+        for argument in ProcessInfo.processInfo.arguments where argument.hasPrefix(prefix) {
+            let raw = String(argument.dropFirst(prefix.count))
+            if let kind = EngineKind(rawValue: raw) { return kind }
+        }
+        return nil
+    }
 
     var engine: TranslationEngine {
         switch kind {

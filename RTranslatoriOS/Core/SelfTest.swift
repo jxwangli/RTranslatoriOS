@@ -48,12 +48,15 @@ enum SelfTest {
     ]
 
     /// 逐句翻译，每句完成就回调一次，方便 UI 边跑边显示。
+    ///
+    /// `items` 传 nil 时跑完整清单；命令行模式下会按引擎能力裁剪。
     static func run(
         engine: TranslationEngine,
+        items: [Item]? = nil,
         onResult: (@MainActor (Result) -> Void)? = nil
     ) async -> [Result] {
         var results: [Result] = []
-        for item in items {
+        for item in items ?? Self.items {
             let started = Date()
             let result: Result
             do {
@@ -92,7 +95,17 @@ enum SelfTest {
         let engine = engineState.engine
         emit("SELFTEST ENGINE \(engine.displayName)")
 
-        let results = await run(engine: engine) { result in
+        // Marian 按语言对装模型，没装的方向必然失败，先剔掉再跑，
+        // 这样日志里的 FAIL 才是真问题。
+        var items = Self.items
+        if engineState.kind == .marian {
+            items = items.filter {
+                MarianTranslator.shared.canTranslate(from: $0.from, to: $0.to)
+            }
+            emit("SELFTEST ITEMS \(items.count)/\(Self.items.count) 个语言对已安装")
+        }
+
+        let results = await run(engine: engine, items: items) { result in
             if let output = result.output {
                 emit(String(
                     format: "SELFTEST %@ OK %.2fs | %@ | %@",

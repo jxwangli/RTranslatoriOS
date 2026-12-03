@@ -18,6 +18,11 @@ on:
       pairs:
         description: '内置语言对（空格分隔）'
         default: 'en-zh zh-en'
+      marian_test:
+        description: '在模拟器里跑 Marian 引擎自检（需下载模型，约 5 分钟）'
+        type: choice
+        default: 'false'
+        options: ['false', 'true']
 
 permissions:
   contents: write
@@ -168,6 +173,91 @@ jobs:
         with:
           name: translation-selftest-log
           path: selftest.log
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
+  # 1.5) Marian 引擎自检：模拟器上跑真实 ORT 推理
+  #      Apple 翻译框架在模拟器不可用，但 Marian 是纯 CPU 的 ONNX 推理，
+  #      可以在模拟器里真跑，因此这条 job 能验证分词/词表/解码的整条链路。
+  #      默认不跑（要下 400+ MB 模型），手动触发时把 marian_test 设为 true。
+  # ---------------------------------------------------------------------------
+  marian-selftest:
+    name: Marian engine self-test (Simulator)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.marian_test == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch ONNX Runtime (simulator slice)
+        run: bash Scripts/fetch-ort.sh simulator
+
+      - name: Fetch opus-mt models (en-zh)
+        run: |
+          set -euo pipefail
+          MODEL_QUANT=int8 bash Scripts/fetch-models.sh en-zh
+          echo "--- 模型目录 ---"
+          ls -la RTranslatoriOS/Resources/Models/Marian/en-zh
+
+      - name: Build (iOS Simulator, unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project RTranslatoriOS.xcodeproj \
+            -scheme RTranslatoriOS \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/Marian \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Run Marian self-test
+        run: |
+          set -uo pipefail
+          APP="build/Marian/Build/Products/Release-iphonesimulator/RTranslatoriOS.app"
+          test -d "$APP" || { echo "app not built"; exit 1; }
+          du -sh "$APP/Marian" || true
+
+          DEVICE=$(python3 Scripts/pick-simulator.py)
+          test -n "$DEVICE" || { echo "没有可用的 iPhone 模拟器"; exit 1; }
+          xcrun simctl boot "$DEVICE" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+
+          LOG=marian-selftest.log
+          : > "$LOG"
+          xcrun simctl launch --console "$DEVICE" com.rtranslator.ios --selftest --engine=marian > "$LOG" 2>&1 &
+          APP_PID=$!
+          SECONDS=0
+          while kill -0 $APP_PID 2>/dev/null && [ $SECONDS -lt 900 ]; do sleep 3; done
+          if kill -0 $APP_PID 2>/dev/null; then
+            echo "自检超时，强制结束"
+            kill $APP_PID 2>/dev/null || true
+            xcrun simctl terminate "$DEVICE" com.rtranslator.ios 2>/dev/null || true
+          fi
+
+          echo "================ MARIAN SELFTEST ================"
+          cat "$LOG"
+          echo "================================================="
+
+          {
+            echo "### Marian 引擎自检（模拟器真实推理）"
+            echo ""
+            echo '```'
+            grep "SELFTEST" "$LOG" || echo "未捕获到 SELFTEST 输出"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marian-selftest-log
+          path: marian-selftest.log
           if-no-files-found: warn
 
   # ---------------------------------------------------------------------------
