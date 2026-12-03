@@ -105,9 +105,12 @@ RTranslatoriOS/
 
 现在的处理（`Core/AudioSessionController.swift` + `Core/SpeechRecognitionService.swift`）：
 
-- 5 套配置依次尝试：`playAndRecord/voiceChat[allowBluetooth]` → `playAndRecord/default[allowBluetooth,allowBluetoothA2DP]` → `playAndRecord/voiceChat[]` → `playAndRecord/default[]` → `record/measurement[]`；每套都先 `setActive` 再**新建** `AVAudioEngine`（失败过的引擎会一直停在坏状态，接着用必然报同一个错），失败后先释放会话再试下一套。
+- 启动顺序改成「激活 → 等路由 → 启引擎」：`setActive(false)` → 等 60ms → `setCategory` → `setActive(true)` → 等 80ms → 轮询 `currentRoute.inputs` / `inputNumberOfChannels` 最多 1 秒（顺带把内置麦克风设为首选）→ 才启引擎。会话刚激活时输入路由还没接上就启引擎，是所有类别都报 `'!rec'` 的典型原因。
+- 引擎启动单独重试 3 次，每次间隔 250ms 且换新引擎（失败过的引擎会一直停在坏状态）；`outputFormat` 为 0 声道时退回 `inputFormat`。
+- 5 套配置依次尝试：`playAndRecord/voiceChat[allowBluetooth]` → `playAndRecord/default[allowBluetooth,allowBluetoothA2DP]` → `playAndRecord/voiceChat[]` → `playAndRecord/default[]` → `record/measurement[]`。
+- **实时通道全线失败时自动切「分段模式」**：改用 `AVAudioRecorder` 每 4 秒录一段、整段识别（`SFSpeechURLRecognitionRequest`）。这条链路走 AudioQueue，不经过 `AVAudioEngine` 的 RemoteIO，是真正独立的第二条通道，代价是译文晚 4–6 秒。
 - 全 App 只允许一个识别实例持有麦克风，新页面启动前会先把旧的停掉。
-- 失败时把每套配置各自的原因列在错误框里，并展开「诊断信息」：类别 / 模式 / 选项、采样率与通道、输入输出路由、麦克风权限、输入是否被静音、是否有别的音频在播——截图即可定位。
+- 失败时每一套配置都附「当时的现场快照」（输入路由 / 可用输入 / 入路数 / 采样率），加展开「诊断信息」：类别、模式、选项、路由、权限、是否静音、是否有别的音频在播——截图即可定位。
 - 顺带修掉的两个「用着用着就断」：来电/其他 App 打断结束后自动重连麦克风，蓝牙耳机接入导致引擎重建后自动恢复；单次识别约 1 分钟上限，到点自动续接，不用再点一次「开始聆听」。
 
 ## 扩展 target 与签名

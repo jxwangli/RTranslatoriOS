@@ -90,6 +90,53 @@ final class AudioSessionController {
         appliedAttempt = attempt
     }
 
+    /// 带等待的激活。
+    ///
+    /// 真机日志里出现过这个状态：`isInputAvailable = true`，但 `currentRoute.inputs` 是空的、
+    /// `inputNumberOfChannels = 0`——会话刚激活，系统还没把输入路由接上。
+    /// 这时候直接 `AVAudioEngine.start()` 一定报 `'!rec'`（561145187），而且五套配置都一样，
+    /// 看着像「麦克风被占用」，其实只是启动得太早。
+    ///
+    /// 所以：先放下旧 IO → 等 60ms → setCategory → setActive → 再等 80ms，
+    /// 之后由调用方 `waitForInputRoute()` 确认路由真的就位再启引擎。
+    func activate(_ attempt: AudioSessionAttempt) async throws {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        try session.setCategory(attempt.category, mode: attempt.mode, options: attempt.options)
+        try session.setActive(true, options: [])
+        appliedAttempt = attempt
+        try? await Task.sleep(nanoseconds: 80_000_000)
+    }
+
+    /// 等输入路由真正建立起来（顺带把内置麦克风设为首选，避免被蓝牙输入顶掉）。
+    @discardableResult
+    func waitForInputRoute(timeout: TimeInterval = 1.0) async -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if !session.currentRoute.inputs.isEmpty, session.inputNumberOfChannels > 0 {
+                return true
+            }
+            if let builtIn = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+                try? session.setPreferredInput(builtIn)
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return !session.currentRoute.inputs.isEmpty && session.inputNumberOfChannels > 0
+    }
+
+    /// 一行现场快照，失败时附在错误信息里，不用连 Xcode 也能判断卡在哪。
+    func snapshot() -> String {
+        let session = AVAudioSession.sharedInstance()
+        let route = session.currentRoute.inputs.map { $0.portType.rawValue }.joined(separator: "+")
+        let available = (session.availableInputs ?? []).map { $0.portType.rawValue }.joined(separator: "+")
+        return "输入路由=\(route.isEmpty ? "空" : route)"
+            + "｜可用输入=\(available.isEmpty ? "空" : available)"
+            + "｜入路=\(session.inputNumberOfChannels)"
+            + "｜\(Int(session.sampleRate))Hz"
+    }
+
     /// 释放会话。失败重试前必须先松手，否则下一次 setActive 还是同一个错。
     func deactivate() {
         appliedAttempt = nil

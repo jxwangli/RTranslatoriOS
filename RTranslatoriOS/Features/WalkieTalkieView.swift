@@ -57,6 +57,19 @@ struct WalkieTalkieView: View {
                     Text(statusLine)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                    if speech.isListening, speech.captureMode == .segmented {
+                        Text("当前是分段模式：每 4 秒识别一句，译文比说话晚 4–6 秒。")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                    }
+
+                    if errorMessage != nil, !speech.isListening {
+                        Button("重新尝试启动") {
+                            Task { await toggleListening() }
+                        }
+                        .buttonStyle(.bordered)
+                    }
                 }
 
                 Section("识别到") {
