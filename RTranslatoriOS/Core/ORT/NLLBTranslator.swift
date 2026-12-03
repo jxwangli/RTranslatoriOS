@@ -96,9 +96,12 @@ final class NLLBTranslator {
         self.modelDirectory = modelDirectory
     }
 
-    static let shared = NLLBTranslator(
-        modelDirectory: ModelManager.shared.modelsDirectory
-    )
+    static let shared: NLLBTranslator = {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return NLLBTranslator(
+            modelDirectory: documents.appendingPathComponent("RTranslatorModels", isDirectory: true)
+        )
+    }()
 
     /// 载入四个 ONNX session 与词表。线程安全：重复调用只会初始化一次。
     func prepare() throws {

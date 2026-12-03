@@ -6,8 +6,9 @@ import Foundation
 /// Tensor 创建 / Run / 读取输出张量。C API 函数来自 onnxruntime.xcframework，
 /// 由 CI 在构建前下载；头文件随工程附带，保证编译期可解析。
 ///
-/// 注意：ORT 的 C API 函数指针通过 `OrtGetApiBase()->GetApi()` 获取，
-/// 所有指针对象都必须成对释放，这里用 deinit 统一处理。
+/// 注意：ORT 头文件里的 OrtEnv/OrtStatus/OrtValue 等是「不完整结构体」
+/// （forward declaration），Swift 会把它导入为 OpaquePointer，而不是具名类型，
+/// 因此所有对象指针统一用 OpaquePointer? 表示。
 
 enum ORTError: LocalizedError {
     case apiUnavailable
@@ -27,6 +28,14 @@ enum ORTError: LocalizedError {
             return "张量类型与预期不符。"
         }
     }
+}
+
+/// 由 ORTValue 持有的调用方内存。ORT 的 CreateTensorWithDataAsOrtValue
+/// 不接管 p_data 的所有权，所以必须在 ORTValue 生命周期内保活。
+fileprivate enum ORTBacking {
+    case float(UnsafeMutablePointer<Float>, Int)
+    case int64(UnsafeMutablePointer<Int64>, Int)
+    case bool(UnsafeMutablePointer<UInt8>, Int)
 }
 
 /// 全局唯一的 ORT 环境与 API 表。
@@ -79,28 +88,30 @@ final class ORTEnvironment {
     }
 
     func createInt64Tensor(_ values: [Int64], shape: [Int64]) throws -> ORTValue {
-        let buffer = UnsafeMutablePointer<Int64>.allocate(capacity: max(values.count, 1))
-        buffer.initialize(repeating: 0, count: max(values.count, 1))
+        let capacity = max(values.count, 1)
+        let buffer = UnsafeMutablePointer<Int64>.allocate(capacity: capacity)
+        buffer.initialize(repeating: 0, count: capacity)
         for (index, value) in values.enumerated() { buffer[index] = value }
         return try createTensor(
             data: UnsafeMutableRawPointer(buffer),
             byteCount: values.count * MemoryLayout<Int64>.size,
             shape: shape,
             type: ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
-            backing: .int64(buffer, max(values.count, 1))
+            backing: .int64(buffer, capacity)
         )
     }
 
     func createFloatTensor(_ values: [Float], shape: [Int64]) throws -> ORTValue {
-        let buffer = UnsafeMutablePointer<Float>.allocate(capacity: max(values.count, 1))
-        buffer.initialize(repeating: 0, count: max(values.count, 1))
+        let capacity = max(values.count, 1)
+        let buffer = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
+        buffer.initialize(repeating: 0, count: capacity)
         for (index, value) in values.enumerated() { buffer[index] = value }
         return try createTensor(
             data: UnsafeMutableRawPointer(buffer),
             byteCount: values.count * MemoryLayout<Float>.size,
             shape: shape,
             type: ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-            backing: .float(buffer, max(values.count, 1))
+            backing: .float(buffer, capacity)
         )
     }
 
@@ -120,34 +131,28 @@ final class ORTEnvironment {
     /// 创建一个指定形状的零张量（用于 KV cache 占位与 pre_logits）。
     func createZeroFloatTensor(shape: [Int64]) throws -> ORTValue {
         let count = shape.reduce(1) { $0 * Int($1) }
-        let buffer = UnsafeMutablePointer<Float>.allocate(capacity: count)
-        buffer.initialize(repeating: 0, count: count)
+        let buffer = UnsafeMutablePointer<Float>.allocate(capacity: max(count, 1))
+        buffer.initialize(repeating: 0, count: max(count, 1))
         return try createTensor(
             data: UnsafeMutableRawPointer(buffer),
             byteCount: count * MemoryLayout<Float>.size,
             shape: shape,
             type: ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-            backing: .float(buffer, count)
+            backing: .float(buffer, max(count, 1))
         )
     }
 
     func createZeroInt64Tensor(shape: [Int64]) throws -> ORTValue {
         let count = shape.reduce(1) { $0 * Int($1) }
-        let buffer = UnsafeMutablePointer<Int64>.allocate(capacity: count)
-        buffer.initialize(repeating: 0, count: count)
+        let buffer = UnsafeMutablePointer<Int64>.allocate(capacity: max(count, 1))
+        buffer.initialize(repeating: 0, count: max(count, 1))
         return try createTensor(
             data: UnsafeMutableRawPointer(buffer),
             byteCount: count * MemoryLayout<Int64>.size,
             shape: shape,
             type: ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
-            backing: .int64(buffer, count)
+            backing: .int64(buffer, max(count, 1))
         )
-    }
-
-    private enum Backing {
-        case float(UnsafeMutablePointer<Float>, Int)
-        case int64(UnsafeMutablePointer<Int64>, Int)
-        case bool(UnsafeMutablePointer<UInt8>, Int)
     }
 
     private func createTensor(
@@ -155,10 +160,10 @@ final class ORTEnvironment {
         byteCount: Int,
         shape: [Int64],
         type: ONNXTensorElementDataType,
-        backing: Backing?
+        backing: ORTBacking?
     ) throws -> ORTValue {
         var value: OpaquePointer?
-        let status = shape.withUnsafeBufferPointer { shapeBuffer -> UnsafeMutablePointer<OrtStatus>? in
+        let status: OpaquePointer? = shape.withUnsafeBufferPointer { shapeBuffer in
             api.pointee.CreateTensorWithDataAsOrtValue(
                 memoryInfo,
                 data,
@@ -174,11 +179,16 @@ final class ORTEnvironment {
         return ORTValue(environment: self, handle: value, backing: backing, ownsHandle: true)
     }
 
-    static func check(_ status: UnsafeMutablePointer<OrtStatus>?, api: UnsafePointer<OrtApi>) throws {
+    /// OrtStatus* 在 Swift 中导入为 OpaquePointer?；nil 表示成功。
+    static func check(_ status: OpaquePointer?, api: UnsafePointer<OrtApi>) throws {
         guard let status else { return }
-        let message = String(cString: api.pointee.GetErrorMessage(status))
+        if let message = api.pointee.GetErrorMessage(status) {
+            let text = String(cString: message)
+            api.pointee.ReleaseStatus(status)
+            throw ORTError.runtime(text)
+        }
         api.pointee.ReleaseStatus(status)
-        throw ORTError.runtime(message)
+        throw ORTError.runtime("未知错误")
     }
 }
 
@@ -186,10 +196,10 @@ final class ORTEnvironment {
 final class ORTValue {
     let environment: ORTEnvironment
     let handle: OpaquePointer
-    private let backing: ORTEnvironment.Backing?
+    private let backing: ORTBacking?
     private let ownsHandle: Bool
 
-    init(environment: ORTEnvironment, handle: OpaquePointer, backing: ORTEnvironment.Backing?, ownsHandle: Bool) {
+    init(environment: ORTEnvironment, handle: OpaquePointer, backing: ORTBacking?, ownsHandle: Bool) {
         self.environment = environment
         self.handle = handle
         self.backing = backing
@@ -296,12 +306,12 @@ final class ORTSession {
     func run(inputs: [(name: String, value: ORTValue)], outputNames: [String]) throws -> [String: ORTValue] {
         let inputCStrings = inputs.map { Array($0.name.utf8CString) }
         let outputCStrings = outputNames.map { Array($0.utf8CString) }
-        var inputNamePointers: [UnsafePointer<CChar>?] = inputCStrings.map { UnsafePointer($0) }
-        var outputNamePointers: [UnsafePointer<CChar>?] = outputCStrings.map { UnsafePointer($0) }
+        let inputNamePointers: [UnsafePointer<CChar>?] = inputCStrings.map { UnsafePointer($0) }
+        let outputNamePointers: [UnsafePointer<CChar>?] = outputCStrings.map { UnsafePointer($0) }
         var inputValuePointers: [OpaquePointer?] = inputs.map { $0.value.handle }
         var outputValues = [OpaquePointer?](repeating: nil, count: outputNames.count)
 
-        let status: UnsafeMutablePointer<OrtStatus>? = inputNamePointers.withUnsafeBufferPointer { nameBuffer in
+        let status: OpaquePointer? = inputNamePointers.withUnsafeBufferPointer { nameBuffer in
             inputValuePointers.withUnsafeBufferPointer { valueBuffer in
                 outputNamePointers.withUnsafeBufferPointer { outputNameBuffer in
                     outputValues.withUnsafeMutableBufferPointer { outputBuffer in
