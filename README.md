@@ -119,6 +119,8 @@ Documents/RTranslatorModels/Marian/<源>-<目标>/
 
 例如英译中就是 `Documents/RTranslatorModels/Marian/en-zh/`。设置页会列出已装齐的语言对、以及某个语言对还缺哪些文件；也支持填一个文件基地址，由 App 逐个下载这 6 个文件。
 
+App 已开启 `UIFileSharingEnabled` 与 `LSSupportsOpeningDocumentsInPlace`，所以也可以直接在 iOS 的「文件」App 里打开「我的 iPhone / RTranslator iOS」，把导出的整个目录拖进 `RTranslatorModels/Marian/` 下。
+
 没有直连模型时会自动经英语中转（`zh→en→ja` 需要同时装 `zh-en` 和 `en-ja`），与 Bergamot 的 pivot 策略一致。
 
 ### 推理实现
