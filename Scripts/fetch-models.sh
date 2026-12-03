@@ -55,6 +55,28 @@ for pair in "${PAIRS[@]}"; do
     fi
   done
 
+  # ---- 转成 ORT 格式 ----
+  # iOS 上用的 onnxruntime 是 minimal 构建，编译期就把 ONNX protobuf 解析器
+  # 去掉了，只能加载预转换的 .ort。转换成功后删掉 .onnx 以控制包体积。
+  if python3 -c "import onnxruntime, onnx" >/dev/null 2>&1; then
+    converted=1
+    for name in encoder_model decoder_model decoder_with_past_model; do
+      if [ -f "${out}/${name}.onnx" ]; then
+        echo "    .ort <- ${name}.onnx"
+        python3 -m onnxruntime.tools.convert_onnx_models_to_ort \
+          --optimization_style Fixed "${out}/${name}.onnx" || converted=0
+      fi
+    done
+    if [ "$converted" = "1" ] && ls "${out}"/*.ort >/dev/null 2>&1; then
+      rm -f "${out}"/*.onnx
+      echo "    .ort ok（已删除 .onnx）"
+    else
+      echo "    !!! .ort 转换失败，保留 .onnx —— iOS minimal runtime 将无法加载"
+    fi
+  else
+    echo "    !!! 缺少 onnxruntime/onnx，跳过 .ort 转换"
+  fi
+
   size=$(du -sm "$out" | cut -f1)
   echo "    ${pair}: ${size} MB"
   total=$((total + size))

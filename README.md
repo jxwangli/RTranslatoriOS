@@ -127,7 +127,7 @@ optimum-cli export onnx \
 产物目录里会有：
 
 ```
-encoder_model.onnx            编码器
+encoder_model.onnx            编码器（构建时转成 .ort）
 decoder_model.onnx            首步解码（吃 encoder_hidden_states）
 decoder_with_past_model.onnx  后续步解码（复用 KV cache）
 config.json                   层数 / 头数 / d_model / 特殊 token
@@ -154,6 +154,20 @@ spm id 按 piece 字符串换算成联合词表 id，解码时也要用联合词
 
 `MarianVocabulary.swift` 负责这件事：加载 `vocab.json`，为源端预生成一张
 「spm id → 联合词表 id」查找表（约 3.2 万项，只算一次）。
+
+### 为什么还要转成 `.ort`
+
+iOS 上用的 `onnxruntime.xcframework` 是 **minimal 构建**，编译期就把 ONNX
+protobuf 解析器去掉了。直接喂 `.onnx` 会报：
+
+```
+ONNX Runtime 错误：ONNX format model is not supported in this build.
+```
+
+所以 `Scripts/fetch-models.sh` 会用官方工具把三个模型转成 `.ort`
+（`python -m onnxruntime.tools.convert_onnx_models_to_ort --optimization_style Fixed`），
+转换成功后删掉 `.onnx` 控制体积。`MarianTranslator` 按 `.ort` → `.onnx` 顺序查找，
+换了完整版 runtime 时 `.onnx` 也能直接用。
 
 另外两个必须遵守的细节，也都写在 `MarianTranslator.swift` 里：
 

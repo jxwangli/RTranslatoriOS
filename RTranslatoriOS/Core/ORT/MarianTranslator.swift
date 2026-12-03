@@ -69,9 +69,29 @@ final class MarianTranslator: @unchecked Sendable {
         let decoderWithPast: ORTSession
     }
 
-    private static let encoderFile = "encoder_model.onnx"
-    private static let decoderFile = "decoder_model.onnx"
-    private static let decoderWithPastFile = "decoder_with_past_model.onnx"
+    // 模型文件名主干。iOS 上用的 onnxruntime 是 minimal 构建，
+    // **编译期去掉了 ONNX protobuf 解析器**，只认预转换的 `.ort` 格式；
+    // 完整版 runtime 则两者都认。所以这里两种后缀都找，`.ort` 优先。
+    private static let encoderStem = "encoder_model"
+    private static let decoderStem = "decoder_model"
+    private static let decoderWithPastStem = "decoder_with_past_model"
+    private static let modelExtensions = ["ort", "onnx"]
+
+    /// 按 `.ort` → `.onnx` 顺序定位一个模型文件。
+    private static func resolveModel(_ base: URL, stem: String) -> URL? {
+        for ext in modelExtensions {
+            let url = base.appendingPathComponent("\(stem).\(ext)")
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    /// 三个模型文件是否齐全（后缀不限）。
+    private static func hasCompleteModel(_ base: URL) -> Bool {
+        [encoderStem, decoderStem, decoderWithPastStem].allSatisfy {
+            resolveModel(base, stem: $0) != nil
+        }
+    }
 
     // MARK: - 诊断
 
@@ -142,10 +162,7 @@ final class MarianTranslator: @unchecked Sendable {
         let name = Self.pairIdentifier(from: source, to: target)
         for root in roots {
             let candidate = root.appendingPathComponent(name, isDirectory: true)
-            let complete = [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile].allSatisfy {
-                FileManager.default.fileExists(atPath: candidate.appendingPathComponent($0).path)
-            }
-            if complete { return candidate }
+            if Self.hasCompleteModel(candidate) { return candidate }
         }
         return nil
     }
@@ -157,9 +174,7 @@ final class MarianTranslator: @unchecked Sendable {
             Self.pairIdentifier(from: source, to: target),
             isDirectory: true
         )
-        return [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile].allSatisfy {
-            FileManager.default.fileExists(atPath: candidate.appendingPathComponent($0).path)
-        }
+        return Self.hasCompleteModel(candidate)
     }
 
     /// 单个语言对是否含齐三个 ONNX 文件（用户目录或内置均可）。
@@ -190,7 +205,7 @@ final class MarianTranslator: @unchecked Sendable {
         if isPairInstalled(from: source, to: target) { return [] }
         let base = directory(for: source, to: target)
         var missing: [String] = []
-        for name in [Self.encoderFile, Self.decoderFile, Self.decoderWithPastFile,
+        for name in ["encoder_model.ort|onnx", "decoder_model.ort|onnx", "decoder_with_past_model.ort|onnx",
                      "config.json", "source.spm", "target.spm", "vocab.json"] {
             if !FileManager.default.fileExists(atPath: base.appendingPathComponent(name).path) {
                 missing.append(name)
@@ -274,15 +289,16 @@ final class MarianTranslator: @unchecked Sendable {
                 "\(source.rawValue)→\(target.rawValue) 既未内置也未安装"
             )
         }
-        let encoderURL = base.appendingPathComponent(Self.encoderFile)
-        let decoderURL = base.appendingPathComponent(Self.decoderFile)
-        let withPastURL = base.appendingPathComponent(Self.decoderWithPastFile)
-
-        for url in [encoderURL, decoderURL, withPastURL] {
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                throw TranslationError.modelMissing(url.lastPathComponent)
-            }
+        guard let encoderURL = Self.resolveModel(base, stem: Self.encoderStem) else {
+            throw TranslationError.modelMissing("encoder_model.ort / .onnx")
         }
+        guard let decoderURL = Self.resolveModel(base, stem: Self.decoderStem) else {
+            throw TranslationError.modelMissing("decoder_model.ort / .onnx")
+        }
+        guard let withPastURL = Self.resolveModel(base, stem: Self.decoderWithPastStem) else {
+            throw TranslationError.modelMissing("decoder_with_past_model.ort / .onnx")
+        }
+        trace("models encoder=\(encoderURL.lastPathComponent) decoder=\(decoderURL.lastPathComponent) past=\(withPastURL.lastPathComponent)")
 
         trace("loadPair \(source.rawValue)->\(target.rawValue) base=\(base.lastPathComponent)")
         let config = Self.readConfig(at: base)

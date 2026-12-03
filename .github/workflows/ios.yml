@@ -197,6 +197,8 @@ jobs:
       - name: Fetch opus-mt models (en-zh)
         run: |
           set -euo pipefail
+          # 转换 .onnx → .ort 需要 onnxruntime 与 onnx（iOS runtime 是 minimal 构建）
+          python3 -m pip install --quiet onnxruntime onnx
           MODEL_QUANT=int8 bash Scripts/fetch-models.sh en-zh
           echo "--- 模型目录 ---"
           ls -la RTranslatoriOS/Resources/Models/Marian/en-zh
@@ -340,6 +342,7 @@ jobs:
         if: ${{ env.WITH_MODELS == 'true' }}
         run: |
           set -euo pipefail
+          python3 -m pip install --quiet onnxruntime onnx
           MODEL_QUANT="$MODEL_QUANT" bash Scripts/fetch-models.sh ${MODEL_PAIRS}
           echo "--- 模型目录 ---"
           du -sh RTranslatoriOS/Resources/Models/Marian
