@@ -17,7 +17,9 @@
 | Marian / opus-mt 引擎 | 已实现 | 对应 v3 那条 Marian 路线的 ONNX 版本：按语言对安装，单对约 400 MB，缺直连自动经英语中转 |
 | 模型下载/导入 | 可运行 | 支持直链下载到 Documents，或手动文件共享导入 |
 | 蓝牙耳机输出 | 已完成 | 手机麦克风拾音，译文通过当前音频路由输出到蓝牙耳机 |
-| 视频声音翻译 | 已完成（本 App 内视频） | `SFSpeechURLRecognitionRequest` 识别文件音轨 → 翻译 → 蓝牙耳机朗读 |
+| 视频字幕（录屏视频） | 已完成 | 相册选视频 → 按静音切片识别（绕开单次约 1 分钟上限）→ 句级双语字幕 → 播放高亮 / 点句跳转 / 导出 srt |
+| 系统音频（广播扩展） | 已完成，扩展已编进包 | 控制中心长按「屏幕录制」启动「RTranslator 系统音频」，扩展把声音经 `127.0.0.1` 的 TCP 送进 App |
+| 系统音频（麦克风外放） | 已完成 | 零签名门槛：手机外放 + 麦克风实时识别翻译；戴耳机时收不到声音 |
 | GitHub 编译 | 已配置 | Actions 自动构建模拟器包 + 真机 ipa（默认轻量版，约 3 MB） |
 
 ## 目录结构
@@ -31,9 +33,10 @@ RTranslatoriOS/
 │   ├── Core/                        # 翻译引擎、语音、TTS、模型管理、音频路由、BLE
 │   │   ├── Bridge/                  # ORT C API 桥接头 + onnxruntime_c_api.h
 │   │   └── ORT/                     # NLLB 推理：ORTRuntime / SentencePieceTokenizer / NLLBTranslator
-│   ├── Features/                    # 文本翻译 / 对讲机 / 对话 / 视频音频 / 设置
+│   ├── Features/                    # 文本翻译 / 对讲机 / 对话 / 视频字幕 / 系统音频 / 设置
 │   ├── ThirdParty/onnxruntime/      # CI 注入的 libonnxruntime.a（不入库）
 │   └── Resources/                   # Assets 与模型目录
+├── BroadcastExtension/              # ReplayKit 广播扩展（编成 appex 嵌进 App）
 ├── Scripts/                         # 工程生成脚本
 ├── LICENSE.txt
 └── README.md
@@ -52,19 +55,54 @@ RTranslatoriOS/
    - “文本翻译”在 iOS 18.0+ 真机/模拟器上可直接翻译；首次使用某语言会弹系统语言包下载。
    - “设置”里可切换引擎、下载或删除模型文件。
 
-## 视频声音翻译与蓝牙输出
+## 视频字幕：看别的 App 的视频怎么翻译
 
-- **可以做到**：视频在本 App 内播放时，用 `SFSpeechURLRecognitionRequest` 直接识别文件音轨 → 翻译 → TTS → 蓝牙耳机。工程已加入“视频音频”标签页与相册选视频、系统路由选择器。
-- **第三方 App 的系统音频**：已通过 ReplayKit 广播扩展实现（见下方“系统音频翻译”）。用户从控制中心启动广播扩展，扩展把 `.audioApp` 采样写入 App Group 共享环形缓冲，主 App 读取后识别翻译。受平台限制，DRM 内容或主动退出捕获的 App 无法获取。
+关键事实：iOS 不允许 App 直接抓其他 App 的系统音频，但**控制中心的屏幕录制会把正在播放的声音一起录进视频**。所以最稳的一条路是：
+
+1. 下拉打开控制中心，点「屏幕录制」开始录屏；
+2. 去要看的视频里正常播放（外放，别戴耳机）；
+3. 停止录屏，回到 App 的「视频字幕」页，选刚录的那段视频，点「生成字幕」；
+4. 得到双语字幕列表，可导出 `.srt` 给任何播放器加载。
+
+这条路径**不需要广播扩展、不需要付费开发者账号**，装上就能用。
+
+实现上有两个坑必须处理，否则长视频只能译出第一分钟：
+
+- `SFSpeechRecognizer` 单次请求约 1 分钟上限 → 整条音轨先解码成 16kHz 单声道，再按能量最低点切成 12~45 秒片段逐段识别，绝不在词中间剪断；
+- 返回的 `segments` 是**词级**的 → 按标点 / 6 秒 / 42 字合并成句，加上片段起始偏移得到绝对时间轴。
+
+页面支持：播放时高亮当前句并自动滚动、点句子跳到对应时间、导出 SRT、朗读当前句译文。
+
+限制：受 DRM 保护的内容（Netflix 之类）录屏会静音或黑屏，抓不到音频。
+
 - **蓝牙耳机**：支持 HFP / A2DP / LE Audio 的耳机可被系统路由选中；HFP 兼容最好但音质较低，A2DP 音质更高但通常只用手机麦克风拾音。
 
-## 系统音频翻译（ReplayKit）
+## 系统音频翻译（ReplayKit 广播扩展）
 
 参考 [voiceping-ai/ios-android-offline-speech-translation](https://github.com/voiceping-ai/ios-android-offline-speech-translation) 与研究文章 <https://voiceping.net/zh/blog/research-offline-speech-translation-app/>，加入了“系统音频”标签页：
 
-- `BroadcastExtension/SampleHandler.swift`：ReplayKit 广播上传扩展，把 `.audioApp` 采样重采样为 16kHz mono Float32。
-- `Core/SystemAudio/SharedAudioRingBuffer.swift`：App Group 容器内 mmap 的无锁单生产者/单消费者环形缓冲（30 秒容量）。
-- `Core/SystemAudio/DarwinNotifications.swift` + `SystemAudioSource.swift`：主 App 通过 Darwin 通知 + 轮询读取缓冲，送入 `SFSpeechRecognizer`（强制端侧识别），识别到完整语句后翻译并由 TTS 经蓝牙路由朗读。
+- `BroadcastExtension/SampleHandler.swift`：`RPBroadcastSampleHandler`，取 `.audioApp` 采样，重采样成 16kHz 单声道。
+- `Core/SystemAudio/AudioSocket.swift`：主 App 与扩展之间的通道。**故意不用 App Group**——App Groups 能力不支持免费个人证书，免费重签时扩展拿不到共享容器，整条链路就断。改用 `127.0.0.1` 的 TCP：扩展是服务端（广播在跑就一直在），App 是客户端，断线每 0.4 秒重连；帧格式为 1 字节类型 + 4 字节长度 + 载荷。回环不经过网络栈，延迟可忽略，也不需要任何 entitlement。
+- `Core/SystemAudio/SystemAudioSource.swift`：收到的音频送 `SFSpeechRecognizer`（强制端侧识别），成句后翻译。
+- 启动方式：控制中心 → 长按「屏幕录制」→ 选「RTranslator 系统音频」→ 开始直播 → 回到 App 点开始。iOS 不允许 App 自己启动广播，这是系统限制。
+- `Core/SystemAudio/SharedAudioRingBuffer.swift` 是早期 App Group 方案，现已不再被引用，保留只为将来有付费账号时做零拷贝分发。
+- 已知限制：App 切到后台会被 iOS 挂起，实时界面只在 App 前台有效；要在别的 App 上叠字幕得另做画中画浮窗。
+
+## 系统音频翻译（麦克风外放）
+
+系统音频页可以切换来源，「麦克风外放」不需要任何签名能力：手机放外放，麦克风拾音后实时识别翻译。
+
+- 优点：立刻可用，不需要扩展、不需要重签；
+- 代价：音质差、环境噪声干扰，**戴耳机就完全收不到声音**；外放会吵到别人。
+
+## 扩展 target 与签名
+
+`BroadcastExtension` 是独立的 app-extension target，由 `Scripts/generate_pbxproj.py` 生成，App 通过 Embed App Extensions 阶段把它放进 `PlugIns/BroadcastExtension.appex`。CI 会硬校验这个文件存在，缺了直接失败。
+
+两个 bundle id 都从 `RTR_BUNDLE_ID` 派生（`$(RTR_BUNDLE_ID)` / `$(RTR_BUNDLE_ID).BroadcastExtension`），所以换包名时只要改这一个变量，不会出现「扩展 id 不是 App id 前缀」的签名错误。
+
+- 免费证书：两个 entitlements 都是空的，不申请 App Groups，Sideloadly / AltStore 重签时不会因为能力不支持而失败；但重签工具必须会把 appex 一起签（不支持扩展的工具会把 `PlugIns` 丢掉，那就又看不到广播了）。
+- 付费账号：在 Apple 后台为 App 和扩展各建一个 App ID（扩展 id 前缀必须是 App id），配好 `TEAM_ID` / `P12_BASE64` / `PROVISIONING_PROFILE_BASE64` / `PROFILE_NAME` 后，CI 直接出签名 ipa。
 
 用法：在“系统音频”页点击广播选择器，或在控制中心启动“RTranslator 系统音频”广播，然后点“开始识别系统音频”。需在真机且已完成 App Group / 广播扩展签名配置后使用。
 
