@@ -1,0 +1,44 @@
+name: iOS Simulator Build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build RTranslatoriOS for iOS Simulator
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build (iOS Simulator, unsigned)
+        run: |
+          xcodebuild \
+            -project RTranslatoriOS.xcodeproj \
+            -scheme RTranslatoriOS \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package app
+        run: |
+          mkdir -p artifact
+          cp -R build/DerivedData/Build/Products/Release-iphonesimulator/RTranslatoriOS.app artifact/
+          ditto -c -k --sequesterRsrc --keepParent artifact/RTranslatoriOS.app RTranslatoriOS-Simulator.app.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RTranslatoriOS-Simulator
+          path: RTranslatoriOS-Simulator.app.zip
+          if-no-files-found: error

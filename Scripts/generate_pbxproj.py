@@ -22,6 +22,8 @@ SOURCES = [
     "Core/SpeechSynthesizer.swift",
     "Core/ModelManager.swift",
     "Core/AudioRouteManager.swift",
+    "Core/VideoSpeechService.swift",
+    "Core/BluetoothConversationService.swift",
     "Features/TextTranslationView.swift",
     "Features/WalkieTalkieView.swift",
     "Features/ConversationView.swift",
@@ -170,7 +172,7 @@ lines.append(
     f'\t\t{ids["core_group"]} /* Core */ = {{\n'
     f'\t\t\tisa = PBXGroup;\n'
     f'\t\t\tchildren = (\n'
-    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in source_build_files[2:12])
+    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in source_build_files[2:14])
     + f'\t\t\t);\n'
     f'\t\t\tpath = Core;\n'
     f'\t\t\tsourceTree = "<group>";\n'
@@ -180,7 +182,7 @@ lines.append(
     f'\t\t{ids["features_group"]} /* Features */ = {{\n'
     f'\t\t\tisa = PBXGroup;\n'
     f'\t\t\tchildren = (\n'
-    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in source_build_files[12:])
+    + "".join(f'\t\t\t\t{t[2]} /* {Path(t[0]).name} */,\n' for t in source_build_files[14:])
     + f'\t\t\t);\n'
     f'\t\t\tpath = Features;\n'
     f'\t\t\tsourceTree = "<group>";\n'

@@ -5,17 +5,20 @@ import PhotosUI
 /// 视频声音翻译。
 ///
 /// 重要限制：iOS 不允许 App 直接捕获其他 App 的系统音频。
-/// 因此本页只处理“视频在本 App 内播放”的场景：用户从相册选择视频，
-/// 用 AVPlayer 播放，再通过 AVAssetReader 提取音轨做识别/翻译，
-/// 译文通过当前蓝牙路由播放。
-///
-/// 若要翻译第三方 App（如视频网站）的声音，需要用户从控制中心启动 ReplayKit 广播，
-/// 由 Broadcast Upload Extension 接收 .audioApp 样本，复杂度高且不保证所有 App 可用。
+/// 本页处理“视频在本 App 内播放”的场景：从相册选择视频，
+/// 用 SFSpeechURLRecognitionRequest 识别文件音轨，翻译后通过蓝牙路由朗读。
 @MainActor
 struct VideoAudioTranslationView: View {
+    @EnvironmentObject private var engineState: EngineState
     @EnvironmentObject private var audioRoute: AudioRouteManager
+    @StateObject private var videoSpeech = VideoSpeechService()
+    @StateObject private var synthesizer = SpeechSynthesizer()
+
     @State private var selectedItem: PhotosPickerItem?
     @State private var videoURL: URL?
+    @State private var source: Language = .english
+    @State private var target: Language = .chineseSimplified
+    @State private var translatedText: String = ""
     @State private var status: String = "请选择相册中的视频"
 
     var body: some View {
@@ -30,16 +33,55 @@ struct VideoAudioTranslationView: View {
 
                     if let videoURL {
                         VideoPlayer(player: AVPlayer(url: videoURL))
-                            .frame(height: 240)
+                            .frame(height: 220)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     } else {
                         RoundedRectangle(cornerRadius: 12)
                             .fill(.quaternary)
-                            .frame(height: 240)
+                            .frame(height: 220)
                             .overlay(Text("尚未选择视频").foregroundStyle(.secondary))
                     }
 
-                    Section {
+                    HStack {
+                        Picker("声音语言", selection: $source) {
+                            ForEach(Language.allCases) { Text($0.displayName).tag($0) }
+                        }
+                        Picker("译文语言", selection: $target) {
+                            ForEach(Language.allCases) { Text($0.displayName).tag($0) }
+                        }
+                    }
+
+                    Button {
+                        Task { await startRecognition() }
+                    } label: {
+                        Label(
+                            videoSpeech.isRecognizing ? "停止识别" : "翻译视频声音",
+                            systemImage: videoSpeech.isRecognizing ? "stop.circle.fill" : "play.circle.fill"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(videoURL == nil && !videoSpeech.isRecognizing)
+
+                    Section("识别结果") {
+                        Text(videoSpeech.transcript.isEmpty ? "—" : videoSpeech.transcript)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Section("翻译结果") {
+                        Text(translatedText.isEmpty ? "—" : translatedText)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            synthesizer.speak(translatedText, language: target)
+                        } label: {
+                            Label("朗读译文", systemImage: "speaker.wave.2")
+                        }
+                        .disabled(translatedText.isEmpty)
+                    }
+
+                    Section("音频输出") {
                         HStack {
                             Image(systemName: audioRoute.isBluetoothOutput ? "airpodspro" : "speaker.wave.2")
                             Text("当前输出：\(audioRoute.currentOutputName)")
@@ -50,14 +92,17 @@ struct VideoAudioTranslationView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("可实现的范围", systemImage: "info.circle")
+                        Label("范围说明", systemImage: "info.circle")
                             .font(.headline)
-                        Text("1. 视频在本 App 内播放：可用 AVAssetReader 读取音轨 → 语音识别 → 翻译 → TTS → 蓝牙耳机。")
-                        Text("2. 第三方 App 中的视频声音：iOS 不提供系统音频捕获 API，无法直接截取。可通过 ReplayKit 广播扩展间接获取，但需要用户手动启动广播，且取决于对方 App 是否输出音频样本。")
-                        Text("3. 音频输出支持 HFP / A2DP / LE Audio 的蓝牙耳机；HFP 兼容最好但音质较低。")
+                        Text("支持本 App 内播放的视频。第三方 App 的系统音频受 iOS 沙盒限制，不能直接截取；可通过 ReplayKit 广播扩展间接获取，但不保证通用。")
+                        Text("当前引擎：\(engineState.engine.displayName)")
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+
+                    if let error = videoSpeech.errorMessage {
+                        Text(error).foregroundStyle(.red).font(.footnote)
+                    }
 
                     Text(status)
                         .font(.caption)
@@ -71,6 +116,10 @@ struct VideoAudioTranslationView: View {
             }
             .task(id: selectedItem) {
                 await loadSelectedVideo()
+            }
+            .onChange(of: videoSpeech.transcript) { _, newValue in
+                guard !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                Task { await translate(newValue) }
             }
         }
     }
@@ -88,9 +137,34 @@ struct VideoAudioTranslationView: View {
                 .appendingPathExtension("mov")
             try data.write(to: url)
             videoURL = url
-            status = "视频已载入。音轨识别与翻译流水线待接入 AVAssetReader + Speech 框架。"
+            translatedText = ""
+            status = "视频已载入，可开始翻译声音。"
         } catch {
             status = "载入失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func startRecognition() async {
+        if videoSpeech.isRecognizing {
+            videoSpeech.stop()
+            status = "已停止识别"
+            return
+        }
+        guard let videoURL else { return }
+        status = "正在识别视频声音…"
+        do {
+            try await videoSpeech.recognize(url: videoURL, locale: source.speechLocale)
+            status = "识别完成"
+        } catch {
+            status = "识别失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func translate(_ text: String) async {
+        do {
+            translatedText = try await engineState.engine.translate(text, from: source, to: target)
+        } catch {
+            status = "翻译失败：\(error.localizedDescription)"
         }
     }
 }

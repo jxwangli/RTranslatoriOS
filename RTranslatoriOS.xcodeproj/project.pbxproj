@@ -19,6 +19,8 @@
 		4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */; };
 		897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3311B1367549033774113C9 /* ModelManager.swift */; };
 		AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */; };
+		191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */; };
+		8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DAFD955149199CD954C042 /* BluetoothConversationService.swift */; };
 		A1985A2F9FBA594520F6D561 /* TextTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6249B7F1D852E21028324CB /* TextTranslationView.swift */; };
 		0167F9FDF7C081AE5134A227 /* WalkieTalkieView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B046B0E02963B8B1DC26CCD /* WalkieTalkieView.swift */; };
 		D17CC864C433EA0D14D585D7 /* ConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D47ECC84A43F90BE2E2A8F /* ConversationView.swift */; };
@@ -41,6 +43,8 @@
 		42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechSynthesizer.swift"; sourceTree = "<group>"; };
 		E3311B1367549033774113C9 /* ModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelManager.swift"; sourceTree = "<group>"; };
 		FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioRouteManager.swift"; sourceTree = "<group>"; };
+		3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoSpeechService.swift"; sourceTree = "<group>"; };
+		13DAFD955149199CD954C042 /* BluetoothConversationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothConversationService.swift"; sourceTree = "<group>"; };
 		F6249B7F1D852E21028324CB /* TextTranslationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextTranslationView.swift"; sourceTree = "<group>"; };
 		8B046B0E02963B8B1DC26CCD /* WalkieTalkieView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WalkieTalkieView.swift"; sourceTree = "<group>"; };
 		A9D47ECC84A43F90BE2E2A8F /* ConversationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationView.swift"; sourceTree = "<group>"; };
@@ -97,6 +101,8 @@
 				42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */,
 				E3311B1367549033774113C9 /* ModelManager.swift */,
 				FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */,
+				3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */,
+				13DAFD955149199CD954C042 /* BluetoothConversationService.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -211,6 +217,8 @@
 				4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */,
 				897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */,
 				AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */,
+				191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */,
+				8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */,
 				A1985A2F9FBA594520F6D561 /* TextTranslationView.swift in Sources */,
 				0167F9FDF7C081AE5134A227 /* WalkieTalkieView.swift in Sources */,
 				D17CC864C433EA0D14D585D7 /* ConversationView.swift in Sources */,
