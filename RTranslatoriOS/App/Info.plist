@@ -34,6 +34,13 @@
 	<string>用于与附近设备建立连接，实现多人对话翻译。</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>用于与附近设备建立连接，实现多人对话翻译。</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>bluetooth-central</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>
