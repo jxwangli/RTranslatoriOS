@@ -26,6 +26,7 @@
 		BECE4376FB579C076F5FCA23 /* NLLBTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */; };
 		A15A3C1D550B6510B75B4E99 /* MarianTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11F936AC90778859F4B6CA78 /* MarianTranslator.swift */; };
 		F79C57CF637F704EB949315B /* MarianVocabulary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28A124D15FF8E4B6FCD9A83C /* MarianVocabulary.swift */; };
+		E9983012003DAFE16A491428 /* DebugTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B1C81E23E5ECB75EE07313 /* DebugTrace.swift */; };
 		6414B937BE63D4A583011797 /* SharedAudioRingBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */; };
 		B34FCDE6E34E9467A9665E30 /* DarwinNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */; };
 		C124068426205602FBD1A017 /* SystemAudioSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */; };
@@ -63,6 +64,7 @@
 		6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/NLLBTranslator.swift"; sourceTree = "<group>"; };
 		11F936AC90778859F4B6CA78 /* MarianTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/MarianTranslator.swift"; sourceTree = "<group>"; };
 		28A124D15FF8E4B6FCD9A83C /* MarianVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/MarianVocabulary.swift"; sourceTree = "<group>"; };
+		34B1C81E23E5ECB75EE07313 /* DebugTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/DebugTrace.swift"; sourceTree = "<group>"; };
 		356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/SharedAudioRingBuffer.swift"; sourceTree = "<group>"; };
 		A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/DarwinNotifications.swift"; sourceTree = "<group>"; };
 		7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/SystemAudioSource.swift"; sourceTree = "<group>"; };
@@ -134,6 +136,7 @@
 				6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */,
 				11F936AC90778859F4B6CA78 /* MarianTranslator.swift */,
 				28A124D15FF8E4B6FCD9A83C /* MarianVocabulary.swift */,
+				34B1C81E23E5ECB75EE07313 /* DebugTrace.swift */,
 				356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */,
 				A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */,
 				7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */,
@@ -264,6 +267,7 @@
 				BECE4376FB579C076F5FCA23 /* NLLBTranslator.swift in Sources */,
 				A15A3C1D550B6510B75B4E99 /* MarianTranslator.swift in Sources */,
 				F79C57CF637F704EB949315B /* MarianVocabulary.swift in Sources */,
+				E9983012003DAFE16A491428 /* DebugTrace.swift in Sources */,
 				6414B937BE63D4A583011797 /* SharedAudioRingBuffer.swift in Sources */,
 				B34FCDE6E34E9467A9665E30 /* DarwinNotifications.swift in Sources */,
 				C124068426205602FBD1A017 /* SystemAudioSource.swift in Sources */,

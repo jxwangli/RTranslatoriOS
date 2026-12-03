@@ -201,6 +201,23 @@ jobs:
           echo "--- 模型目录 ---"
           ls -la RTranslatoriOS/Resources/Models/Marian/en-zh
 
+      # 模拟器里进程被杀不会留下崩溃报告，先在 macOS 上把分词器单独跑一遍，
+      # 能直接看到是崩溃、卡死还是解析出错。
+      - name: Sanity-check SentencePiece on macOS
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          mkdir -p build/spmcheck
+          cp RTranslatoriOS/Core/ORT/DebugTrace.swift build/spmcheck/
+          cp RTranslatoriOS/Core/ORT/SentencePieceTokenizer.swift build/spmcheck/
+          cp Scripts/spm-check/main.swift build/spmcheck/
+          swiftc -O -o build/spmcheck/spm-check build/spmcheck/*.swift
+          MODEL=RTranslatoriOS/Resources/Models/Marian/en-zh
+          echo "--- source.spm ---"
+          ./build/spmcheck/spm-check "$MODEL/source.spm"
+          echo "--- target.spm ---"
+          ./build/spmcheck/spm-check "$MODEL/target.spm"
+
       - name: Build (iOS Simulator, unsigned)
         run: |
           set -euo pipefail

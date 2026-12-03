@@ -83,15 +83,19 @@ final class SentencePieceTokenizer {
     // MARK: - 生命周期
 
     init(modelURL: URL) throws {
+        DebugTrace.note("SPM open \(modelURL.lastPathComponent)")
         let data: Data
         do {
             data = try Data(contentsOf: modelURL)
         } catch {
             throw TokenizerError.unreadableModel(modelURL.path)
         }
+        DebugTrace.note("SPM read \(modelURL.lastPathComponent) \(data.count) bytes")
         parse(Array(data))
+        DebugTrace.note("SPM parsed pieces=\(pieceToID.count) type=\(modelType.rawValue)")
         guard !pieceToID.isEmpty else { throw TokenizerError.emptyVocabulary }
         finalizeVocabulary()
+        DebugTrace.note("SPM ready \(modelURL.lastPathComponent) size=\(pieceToID.count) unk=\(unkID) bos=\(bosID) eos=\(eosID)")
     }
 
     private func finalizeVocabulary() {
@@ -360,15 +364,22 @@ final class SentencePieceTokenizer {
 
         mutating func readBytes() -> [UInt8]? {
             guard let length64 = readVarint() else { return nil }
+            // 数据一旦错位，这里可能读出一个天文数字。Swift 的 `Int(...)` 转换和
+            // `offset + length` 都是溢出即崩，所以先按剩余字节数做上界检查。
+            guard offset <= bytes.count,
+                  length64 <= UInt64(bytes.count - offset) else {
+                // 明显不合理：放弃后续解析，交给调用方判定词表为空
+                offset = bytes.count
+                return nil
+            }
             let length = Int(length64)
-            guard length >= 0, offset + length <= bytes.count else { return nil }
             let slice = Array(bytes[offset..<(offset + length)])
             offset += length
             return slice
         }
 
         mutating func readFixed32() -> UInt32? {
-            guard offset + 4 <= bytes.count else { return nil }
+            guard offset >= 0, offset + 4 <= bytes.count else { return nil }
             let value = UInt32(bytes[offset])
                 | (UInt32(bytes[offset + 1]) << 8)
                 | (UInt32(bytes[offset + 2]) << 16)
@@ -377,14 +388,17 @@ final class SentencePieceTokenizer {
             return value
         }
 
+        /// 跳过不需要的字段。offset 一律夹在 [0, bytes.count] 内，
+        /// 避免越界后 `bytes.count - offset` 下溢。
         mutating func skip(wire: Int) {
             switch wire {
             case 0: _ = readVarint()
-            case 1: offset += 8
+            case 1: offset = min(offset + 8, bytes.count)
             case 2: _ = readBytes()
-            case 5: offset += 4
+            case 5: offset = min(offset + 4, bytes.count)
             default: break
             }
+            if offset < 0 { offset = bytes.count }
         }
     }
 
@@ -392,7 +406,14 @@ final class SentencePieceTokenizer {
 
     private func parse(_ bytes: [UInt8]) {
         var reader = WireReader(bytes: bytes)
+        // 每个字段至少占 2 个字节，迭代次数不可能超过字节数太多；
+        // 加个上限，避免异常数据把解析器拖进死循环。
+        let iterationLimit = max(bytes.count, 1) + 1_024
+        var iterations = 0
+
         while let (field, wire) = reader.nextTag() {
+            iterations += 1
+            if iterations > iterationLimit { break }
             switch (field, wire) {
             case (1, 2):
                 // repeated SentencePiece pieces = 1
@@ -417,17 +438,20 @@ final class SentencePieceTokenizer {
         while let (field, wire) = reader.nextTag() {
             switch (field, wire) {
             case (3, 0):
-                modelType = ModelType(rawValue: Int(reader.readVarint() ?? 1)) ?? .unigram
+                if let value = Self.safeInt(reader.readVarint()),
+                   let type = ModelType(rawValue: value) {
+                    modelType = type
+                }
             case (24, 0):
                 treatWhitespaceAsSuffix = (reader.readVarint() ?? 0) != 0
             case (40, 0):
-                unkID = Int(reader.readVarint() ?? 0)
+                if let value = Self.safeInt(reader.readVarint()) { unkID = value }
             case (41, 0):
-                bosID = Int(reader.readVarint() ?? 1)
+                if let value = Self.safeInt(reader.readVarint()) { bosID = value }
             case (42, 0):
-                eosID = Int(reader.readVarint() ?? 2)
+                if let value = Self.safeInt(reader.readVarint()) { eosID = value }
             case (43, 0):
-                padID = Int(reader.readVarint() ?? 0)
+                if let value = Self.safeInt(reader.readVarint()) { padID = value }
             case (45, 2):
                 if let raw = reader.readBytes(), let text = String(bytes: raw, encoding: .utf8) {
                     unkPiece = text
@@ -448,6 +472,13 @@ final class SentencePieceTokenizer {
                 reader.skip(wire: wire)
             }
         }
+    }
+
+    /// varint 转 `Int`。超出 `Int` 范围时返回 nil —— `Int(UInt64)` 溢出会直接
+    /// 触发运行时陷阱把进程干掉，解析外来二进制时不能省这一步。
+    private static func safeInt(_ raw: UInt64?) -> Int? {
+        guard let raw, raw <= UInt64(Int.max) else { return nil }
+        return Int(raw)
     }
 
     private func parseNormalizerSpec(_ bytes: [UInt8]) {
@@ -481,7 +512,10 @@ final class SentencePieceTokenizer {
                 guard let bits = reader.readFixed32() else { continue }
                 score = Float(bitPattern: bits)
             case (3, 0):
-                type = PieceType(rawValue: Int(reader.readVarint() ?? 1)) ?? .normal
+                if let value = Self.safeInt(reader.readVarint()),
+                   let kind = PieceType(rawValue: value) {
+                    type = kind
+                }
             default:
                 reader.skip(wire: wire)
             }

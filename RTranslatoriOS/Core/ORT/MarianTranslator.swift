@@ -75,19 +75,12 @@ final class MarianTranslator: @unchecked Sendable {
 
     // MARK: - 诊断
 
-    /// 只在 `--selftest` 下打开：把加载与推理的关键节点打到 stderr。
+    /// 只在 `--selftest` 下打开：把加载与推理的关键节点打进 stderr 与系统日志。
     ///
     /// ONNX Runtime 是 C 代码，崩在里面的栈未必有符号；按阶段打点能直接定位
     /// 是环境、会话、还是某一步推理出问题。
-    private static let traceEnabled = ProcessInfo.processInfo.arguments.contains("--selftest")
-
     private func trace(_ message: @autoclosure () -> String) {
-        guard Self.traceEnabled else { return }
-        let text = message()
-        // 同时走 stderr 与系统日志：进程被系统杀掉时 stderr 可能来不及落盘，
-        // 而 NSLog 已经进了 os_log，事后能捞出来。
-        NSLog("MARIAN %@", text)
-        FileHandle.standardError.write(Data("MARIAN \(text)\n".utf8))
+        DebugTrace.note("MARIAN \(message())")
     }
 
     // MARK: - 状态
