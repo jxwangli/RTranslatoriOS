@@ -10,10 +10,12 @@ import Translation
 ///   拿不到可编程的 session，无法做实时同传。
 /// - **iOS 18.0**：`TranslationSession` 与 `translationTask` 出现，可以挂一个隐藏视图
 ///   把 session 交给我们的代码 —— 走 `AppleTranslationBridge`。
-/// - **iOS 26.0**：新增 `TranslationSession(installedSource:target:)`，可以脱离视图直接
-///   构造 session，延迟更低 —— 直接走这条路。
+/// - **iOS 26.0**：新增 `TranslationSession(installedSource:target:)`。注意这个方法只认
+///   **已经装在设备上**的语言包，它拿到的 session 无法请求用户下载（会抛 `notInstalled`）。
+///   真机实测把它当主路径会导致「第一次用必定失败」，所以这里统一走 `translationTask`：
+///   它是系统唯一能弹出「下载语言包」授权的入口。
 ///
-/// 所以本引擎在 iOS 18.0 及以上可用；17.x 请用 Marian / NLLB 引擎。
+/// 另外：Translation 框架**在模拟器上不工作**（Apple 的硬性限制），只能在真机验证。
 @available(iOS 18.0, *)
 struct AppleTranslationEngine: TranslationEngine {
     var displayName: String { "Apple 设备端翻译" }
@@ -22,20 +24,11 @@ struct AppleTranslationEngine: TranslationEngine {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw TranslationEngineError.emptyInput }
 
-        if #available(iOS 26.0, *) {
-            let session = TranslationSession(
-                installedSource: Locale.Language(identifier: source.localeIdentifier),
-                target: Locale.Language(identifier: target.localeIdentifier)
-            )
-            let response = try await session.translate(trimmed)
-            return response.targetText
-        } else {
-            return try await AppleTranslationBridge.shared.translate(
-                trimmed,
-                from: source,
-                to: target
-            )
-        }
+        return try await AppleTranslationBridge.shared.translate(
+            trimmed,
+            from: source,
+            to: target
+        )
     }
 }
 #endif

@@ -20,7 +20,7 @@ struct RTranslatoriOSApp: App {
                 .task {
                     // 只有带 --selftest 启动参数时才跑，正常使用不受影响
                     if SelfTest.isEnabled {
-                        await SelfTest.run(engineState: engineState)
+                        await SelfTest.runAndExit(engineState: engineState)
                     }
                 }
         }

@@ -67,7 +67,7 @@ final class AppleTranslationBridge: ObservableObject {
         _ text: String,
         from source: Language,
         to target: Language,
-        timeout: TimeInterval = 25
+        timeout: TimeInterval = 45
     ) async throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw TranslationEngineError.emptyInput }
@@ -115,7 +115,7 @@ final class AppleTranslationBridge: ObservableObject {
                 guard !Task.isCancelled, let self else { return }
                 guard let expired = self.pending.removeValue(forKey: id) else { return }
                 expired.finish(.failure(TranslationEngineError.engineUnavailable(
-                    "翻译超时（\(Int(timeout)) 秒）。可能是该语言包尚未下载，或 App 处于后台被系统挂起。"
+                    "翻译超时（\(Int(timeout)) 秒没有返回）。常见原因：该语言包正在下载或尚未安装、网络不通，或 App 在后台被系统挂起。请确认网络后重试。"
                 )))
             }
         }
@@ -144,13 +144,23 @@ final class AppleTranslationBridge: ObservableObject {
         let raw = String(describing: error)
         let lower = raw.lowercased()
 
+        // TranslationError.notInstalled：语言支持但没装，且当前 session 无法请求下载
         if lower.contains("notinstalled") || lower.contains("not installed") {
             return TranslationEngineError.engineUnavailable(
-                "该语言包尚未下载。首次翻译时请按系统弹窗允许下载，或到「设置 > 通用 > 语言与地区」添加对应语言。"
+                "该语言包尚未下载。请保持联网，重新发起一次翻译并在系统弹窗中允许下载；也可以到「设置 > 通用 > 语言与地区」添加对应语言。"
+            )
+        }
+        // TranslationError.unableToTranslate：系统拿不到模型（模拟器上必定出现）
+        if lower.contains("unable to translate") || lower.contains("unabletotranslate") {
+            return TranslationEngineError.engineUnavailable(
+                "系统无法完成这次翻译，通常是该语言对的语言包还没下载好。请联网后重试，首次使用某种语言需要在弹窗里允许下载。"
             )
         }
         if lower.contains("unsupported") || lower.contains("notsupported") {
             return TranslationEngineError.engineUnavailable("Apple 系统暂不支持该语言对：\(raw)")
+        }
+        if lower.contains("nothingtotranslate") || lower.contains("nothing to translate") {
+            return TranslationEngineError.emptyInput
         }
         if lower.contains("cancel") {
             return TranslationEngineError.engineUnavailable("翻译被系统取消，通常是 App 退到后台导致，回到前台重试即可。")

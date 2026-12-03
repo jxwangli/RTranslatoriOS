@@ -17,6 +17,9 @@ struct SettingsView: View {
     @State private var marianDownloading = false
     @State private var marianProgressText = ""
 
+    @State private var selfTestRunning = false
+    @State private var selfTestResults: [SelfTest.Result] = []
+
     private var currentMarianMissing: [String] {
         modelManager.missingMarianFiles(from: marianSource, to: marianTarget)
     }
@@ -25,6 +28,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 engineSection
+                selfTestSection
                 marianSection
                 nllbSection
                 bluetoothSection
@@ -59,6 +63,77 @@ struct SettingsView: View {
             Text(engineState.kind.summary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - 翻译自检
+
+    private var selfTestSection: some View {
+        Section("翻译自检") {
+            Button {
+                Task { await runSelfTest() }
+            } label: {
+                HStack {
+                    Text(selfTestRunning ? "正在翻译…" : "跑 10 句看实际效果")
+                    Spacer()
+                    if selfTestRunning {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "play.circle")
+                    }
+                }
+            }
+            .disabled(selfTestRunning)
+
+            if !selfTestResults.isEmpty {
+                ForEach(selfTestResults) { result in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(result.pair)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text(String(format: "%.2fs", result.seconds))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(result.source)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if let output = result.output {
+                            Text(output)
+                        } else {
+                            Text(result.failure ?? "翻译失败")
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                if !selfTestRunning {
+                    let ok = selfTestResults.filter(\.succeeded).count
+                    Text("成功 \(ok) / \(selfTestResults.count) 句")
+                        .font(.caption)
+                        .foregroundStyle(ok == selfTestResults.count ? .green : .orange)
+                }
+            } else {
+                Text("用当前引擎翻 10 句固定内容（含中英双向、长句、数字、否定），每句显示译文和耗时。首次翻译某种语言时 Apple 会弹窗询问是否下载语言包。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func runSelfTest() async {
+        selfTestRunning = true
+        selfTestResults = []
+        defer { selfTestRunning = false }
+
+        let engine = engineState.engine
+        _ = await SelfTest.run(engine: engine) { result in
+            withAnimation(.easeInOut(duration: 0.15)) {
+                selfTestResults.append(result)
+            }
         }
     }
 
