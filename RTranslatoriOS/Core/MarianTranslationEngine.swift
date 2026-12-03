@@ -18,14 +18,12 @@ final class MarianTranslationEngine: TranslationEngine {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw TranslationEngineError.emptyInput }
 
-        // 先用主线程侧的文件检查快速失败，给出可读的缺失说明。
-        let ready = await MainActor.run {
-            translator.canTranslate(from: source, to: target)
-        }
-        guard ready else {
-            let detail = await MainActor.run {
-                translator.missingFiles(from: source, to: target).joined(separator: ", ")
-            }
+        // 提取为局部常量，避免在转义闭包里触碰 self。
+        let engine = translator
+
+        // 先用文件检查快速失败，给出可读的缺失说明。
+        guard engine.canTranslate(from: source, to: target) else {
+            let detail = engine.missingFiles(from: source, to: target).joined(separator: ", ")
             let pairName = MarianTranslator.pairIdentifier(from: source, to: target)
             throw TranslationEngineError.modelMissing(
                 detail.isEmpty ? pairName : "\(pairName)（\(detail)）"
@@ -36,7 +34,7 @@ final class MarianTranslationEngine: TranslationEngine {
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    let result = try translator.translate(trimmed, from: source, to: target)
+                    let result = try engine.translate(trimmed, from: source, to: target)
                     continuation.resume(returning: result)
                 } catch {
                     continuation.resume(throwing: error)
@@ -47,14 +45,13 @@ final class MarianTranslationEngine: TranslationEngine {
 
     /// 供设置页做「预热」，提前把 session 建好，首次翻译不用等加载。
     func warmUp(from source: Language, to target: Language) async throws {
-        let ready = await MainActor.run {
-            translator.canTranslate(from: source, to: target)
-        }
-        guard ready else { return }
+        let engine = translator
+        guard engine.canTranslate(from: source, to: target) else { return }
+
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    _ = try translator.translate("hello", from: source, to: target)
+                    _ = try engine.translate("hello", from: source, to: target)
                     continuation.resume(returning: ())
                 } catch {
                     continuation.resume(throwing: error)
