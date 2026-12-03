@@ -75,6 +75,102 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
+  # 1.5) 翻译自检：在模拟器里真跑一次 Apple 翻译引擎，看能不能出译文
+  #      启动参数 --selftest 会让 App 跑固定 10 句后自动退出并打印结果
+  # ---------------------------------------------------------------------------
+  translate-selftest:
+    name: Translation self-test (Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Fetch ONNX Runtime (simulator slice)
+        run: bash Scripts/fetch-ort.sh simulator
+
+      - name: Build (iOS Simulator, unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project RTranslatoriOS.xcodeproj \
+            -scheme RTranslatoriOS \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/Simulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Run translation self-test
+        run: |
+          set -uo pipefail
+          APP="build/Simulator/Build/Products/Release-iphonesimulator/RTranslatoriOS.app"
+          test -d "$APP" || { echo "app not built"; exit 1; }
+
+          echo "=== 可用 runtime ==="
+          xcrun simctl list runtimes
+
+          DEVICE=$(python3 Scripts/pick-simulator.py)
+          if [ -z "$DEVICE" ]; then echo "没有可用的 iPhone 模拟器"; exit 1; fi
+          echo "选择设备: $DEVICE"
+          xcrun simctl list devices | grep "$DEVICE" || true
+
+          xcrun simctl boot "$DEVICE" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+
+          LOG=selftest.log
+          : > "$LOG"
+
+          # 后台起 App，自己控制超时（App 正常结束会 exit(0)）
+          xcrun simctl launch --console "$DEVICE" com.rtranslator.ios --selftest > "$LOG" 2>&1 &
+          APP_PID=$!
+          SECONDS=0
+          while kill -0 $APP_PID 2>/dev/null && [ $SECONDS -lt 300 ]; do sleep 2; done
+          if kill -0 $APP_PID 2>/dev/null; then
+            echo "自检超时（300s），强制结束"
+            kill $APP_PID 2>/dev/null || true
+            xcrun simctl terminate "$DEVICE" com.rtranslator.ios 2>/dev/null || true
+          fi
+
+          echo "================ SELFTEST OUTPUT ================"
+          cat "$LOG"
+          echo "================================================="
+
+          {
+            echo "### 翻译自检结果"
+            echo ""
+            echo '```'
+            grep "SELFTEST" "$LOG" || echo "未捕获到 SELFTEST 输出"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dump app logs if no result
+        if: always()
+        run: |
+          set -uo pipefail
+          if ! grep -q "SELFTEST DONE" selftest.log 2>/dev/null; then
+            echo "=== 未拿到完整结果，导出最近系统日志 ==="
+            BOOTED=$(python3 Scripts/booted-simulator.py) || { echo "无已启动模拟器"; exit 0; }
+            xcrun simctl spawn "$BOOTED" log show --last 5m --style compact \
+              --predicate 'process == "RTranslatoriOS" OR subsystem CONTAINS "translation"' 2>/dev/null | tail -120 || true
+          fi
+
+      - name: Upload self-test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-selftest-log
+          path: selftest.log
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------------------
   # 2) 真机 IPA
   #    - 有证书 Secrets → 额外产出可直接安装的签名 ipa
   #    - 没有证书      → 未签名 ipa，供 Sideloadly / AltStore / TrollStore 重签

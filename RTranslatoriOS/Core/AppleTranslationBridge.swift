@@ -17,9 +17,33 @@ import Translation
 final class AppleTranslationBridge: ObservableObject {
     static let shared = AppleTranslationBridge()
 
+    /// 单次请求的完成器。超时与正常返回会竞速，必须保证 continuation 只 resume 一次，
+    /// 否则 Swift 运行时直接崩（"tried to resume twice"）。
+    fileprivate final class Completion: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished = false
+        private let continuation: CheckedContinuation<String, Error>
+
+        init(_ continuation: CheckedContinuation<String, Error>) {
+            self.continuation = continuation
+        }
+
+        func finish(_ result: Result<String, Error>) {
+            lock.lock()
+            if finished {
+                lock.unlock()
+                return
+            }
+            finished = true
+            lock.unlock()
+            continuation.resume(with: result)
+        }
+    }
+
     fileprivate struct Job {
+        let id: Int
         let text: String
-        let continuation: CheckedContinuation<String, Error>
+        let completion: Completion
     }
 
     /// 传给 `.translationTask` 的配置；语言对变化时重建，触发任务重新执行。
@@ -27,25 +51,38 @@ final class AppleTranslationBridge: ObservableObject {
 
     /// AsyncStream 只能有一个消费者，换语言对时换一条新的流。
     fileprivate var stream: AsyncStream<Job>?
-
     private var sink: AsyncStream<Job>.Continuation?
+
     private var currentKey: String?
     private var consumerReady = false
-    private var consumerWaiters: [CheckedContinuation<Void, Never>] = []
+    private var nextID = 0
+    /// 流的代次。切换语言对时递增，用来避免旧消费循环退出时把新循环的就绪标志抹掉。
+    private var streamGeneration = 0
+    /// 尚未收到结果的请求，用于语言对切换时统一回收，避免 continuation 永久悬挂。
+    private var pending: [Int: Completion] = [:]
 
     private init() {}
 
-    func translate(_ text: String, from source: Language, to target: Language) async throws -> String {
+    func translate(
+        _ text: String,
+        from source: Language,
+        to target: Language,
+        timeout: TimeInterval = 25
+    ) async throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw TranslationEngineError.emptyInput }
 
         let key = "\(source.rawValue)->\(target.rawValue)"
         if currentKey != key || sink == nil {
+            // 旧语言对的请求不能再等下去了
+            failAllPending(reason: "语言对已切换为 \(source.displayName)→\(target.displayName)")
             currentKey = key
+            streamGeneration += 1
             sink?.finish()
             let (newStream, newSink) = AsyncStream<Job>.makeStream()
             stream = newStream
             sink = newSink
+            consumerReady = false
             configuration = TranslationSession.Configuration(
                 source: Locale.Language(identifier: source.localeIdentifier),
                 target: Locale.Language(identifier: target.localeIdentifier)
@@ -53,17 +90,34 @@ final class AppleTranslationBridge: ObservableObject {
         }
 
         // 宿主视图没挂上时不要无限等待
-        let ready = await waitForConsumer()
-        guard ready else {
+        guard await waitForConsumer() else {
             throw TranslationEngineError.engineUnavailable("翻译会话未能建立，宿主视图未就绪")
         }
 
+        let id = nextID
+        nextID += 1
+
         return try await withCheckedThrowingContinuation { continuation in
+            let completion = Completion(continuation)
+
             guard let sink else {
-                continuation.resume(throwing: TranslationEngineError.engineUnavailable("翻译会话未建立"))
+                completion.finish(.failure(TranslationEngineError.engineUnavailable("翻译会话未建立")))
                 return
             }
-            sink.yield(Job(text: trimmed, continuation: continuation))
+
+            pending[id] = completion
+            sink.yield(Job(id: id, text: trimmed, completion: completion))
+
+            // 超时兜底：语言包没下载、App 被切后台导致 translationTask 被取消时，
+            // session.translate 可能永不返回，没有这道保险调用方会一直卡住。
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                guard !Task.isCancelled, let self else { return }
+                guard let expired = self.pending.removeValue(forKey: id) else { return }
+                expired.finish(.failure(TranslationEngineError.engineUnavailable(
+                    "翻译超时（\(Int(timeout)) 秒）。可能是该语言包尚未下载，或 App 处于后台被系统挂起。"
+                )))
+            }
         }
     }
 
@@ -77,24 +131,58 @@ final class AppleTranslationBridge: ObservableObject {
         return consumerReady
     }
 
+    private func failAllPending(reason: String) {
+        let all = pending
+        pending.removeAll()
+        for (_, completion) in all {
+            completion.finish(.failure(TranslationEngineError.engineUnavailable(reason)))
+        }
+    }
+
+    /// 把系统 `TranslationError` 翻成用户能看懂的中文。
+    private func describe(_ error: Error) -> Error {
+        let raw = String(describing: error)
+        let lower = raw.lowercased()
+
+        if lower.contains("notinstalled") || lower.contains("not installed") {
+            return TranslationEngineError.engineUnavailable(
+                "该语言包尚未下载。首次翻译时请按系统弹窗允许下载，或到「设置 > 通用 > 语言与地区」添加对应语言。"
+            )
+        }
+        if lower.contains("unsupported") || lower.contains("notsupported") {
+            return TranslationEngineError.engineUnavailable("Apple 系统暂不支持该语言对：\(raw)")
+        }
+        if lower.contains("cancel") {
+            return TranslationEngineError.engineUnavailable("翻译被系统取消，通常是 App 退到后台导致，回到前台重试即可。")
+        }
+        if lower.contains("alreadyinprogress") || lower.contains("in progress") {
+            return TranslationEngineError.engineUnavailable("上一句还在翻译中，请稍后重试。")
+        }
+        return TranslationEngineError.engineUnavailable("Apple 翻译失败：\(raw)")
+    }
+
     /// 由宿主视图在 `.translationTask` 回调里调用，持续消费请求直到语言对切换。
     fileprivate func consume(session: TranslationSession) async {
         guard let stream else { return }
+        let generation = streamGeneration
 
         consumerReady = true
-        for waiter in consumerWaiters { waiter.resume() }
-        consumerWaiters.removeAll()
 
         for await job in stream {
             do {
                 let response = try await session.translate(job.text)
-                job.continuation.resume(returning: response.targetText)
+                pending.removeValue(forKey: job.id)
+                job.completion.finish(.success(response.targetText))
             } catch {
-                job.continuation.resume(throwing: error)
+                pending.removeValue(forKey: job.id)
+                job.completion.finish(.failure(describe(error)))
             }
         }
 
-        consumerReady = false
+        // 只有自己仍是当前代次时才复位，否则会把已重建的新循环标成未就绪
+        if generation == streamGeneration {
+            consumerReady = false
+        }
     }
 }
 

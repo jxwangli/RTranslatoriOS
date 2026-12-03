@@ -20,6 +20,7 @@ SOURCES = [
     "Core/ONNXTranslationEngine.swift",
     "Core/MarianTranslationEngine.swift",
     "Core/EngineState.swift",
+    "Core/SelfTest.swift",
     "Core/SpeechRecognitionService.swift",
     "Core/SpeechSynthesizer.swift",
     "Core/ModelManager.swift",

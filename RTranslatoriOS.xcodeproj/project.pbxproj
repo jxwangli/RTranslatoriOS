@@ -17,6 +17,7 @@
 		888781C14B9C5FE8C20F3E9F /* ONNXTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */; };
 		DCEBF50AF1BD5F60BE3E1955 /* MarianTranslationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D50A04E47EC298EF3C17C0E /* MarianTranslationEngine.swift */; };
 		9B9AD98B0E212E687355C7C6 /* EngineState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B41449412D8A47B7AA20A8 /* EngineState.swift */; };
+		2C450952B0C4DE5819C0D9CE /* SelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3184424842F363664BCB5EB7 /* SelfTest.swift */; };
 		7CBE82725339C82E18461180 /* SpeechRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */; };
 		4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */; };
 		897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3311B1367549033774113C9 /* ModelManager.swift */; };
@@ -52,6 +53,7 @@
 		82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ONNXTranslationEngine.swift"; sourceTree = "<group>"; };
 		7D50A04E47EC298EF3C17C0E /* MarianTranslationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MarianTranslationEngine.swift"; sourceTree = "<group>"; };
 		08B41449412D8A47B7AA20A8 /* EngineState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EngineState.swift"; sourceTree = "<group>"; };
+		3184424842F363664BCB5EB7 /* SelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SelfTest.swift"; sourceTree = "<group>"; };
 		60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechRecognitionService.swift"; sourceTree = "<group>"; };
 		42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SpeechSynthesizer.swift"; sourceTree = "<group>"; };
 		E3311B1367549033774113C9 /* ModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ModelManager.swift"; sourceTree = "<group>"; };
@@ -121,6 +123,7 @@
 				82FA652339AD8BE6E387FEDA /* ONNXTranslationEngine.swift */,
 				7D50A04E47EC298EF3C17C0E /* MarianTranslationEngine.swift */,
 				08B41449412D8A47B7AA20A8 /* EngineState.swift */,
+				3184424842F363664BCB5EB7 /* SelfTest.swift */,
 				60EC4CCEA63EAFF15F77C78F /* SpeechRecognitionService.swift */,
 				42DEB7B1214C5B91E1C9DB36 /* SpeechSynthesizer.swift */,
 				E3311B1367549033774113C9 /* ModelManager.swift */,
@@ -249,6 +252,7 @@
 				888781C14B9C5FE8C20F3E9F /* ONNXTranslationEngine.swift in Sources */,
 				DCEBF50AF1BD5F60BE3E1955 /* MarianTranslationEngine.swift in Sources */,
 				9B9AD98B0E212E687355C7C6 /* EngineState.swift in Sources */,
+				2C450952B0C4DE5819C0D9CE /* SelfTest.swift in Sources */,
 				7CBE82725339C82E18461180 /* SpeechRecognitionService.swift in Sources */,
 				4328BB23C01D5B176CFFCB5A /* SpeechSynthesizer.swift in Sources */,
 				897C83D65FC15ADBB3122F76 /* ModelManager.swift in Sources */,
