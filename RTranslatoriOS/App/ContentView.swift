@@ -23,6 +23,11 @@ struct ContentView: View {
                     Label("视频音频", systemImage: "film")
                 }
 
+            SystemAudioTranslationView()
+                .tabItem {
+                    Label("系统音频", systemImage: "rectangle.on.rectangle")
+                }
+
             SettingsView()
                 .tabItem {
                     Label("设置", systemImage: "gearshape")

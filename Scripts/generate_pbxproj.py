@@ -24,6 +24,9 @@ SOURCES = [
     "Core/ORT/ORTRuntime.swift",
     "Core/ORT/SentencePieceTokenizer.swift",
     "Core/ORT/NLLBTranslator.swift",
+    "Core/SystemAudio/SharedAudioRingBuffer.swift",
+    "Core/SystemAudio/DarwinNotifications.swift",
+    "Core/SystemAudio/SystemAudioSource.swift",
     "Core/AudioRouteManager.swift",
     "Core/VideoSpeechService.swift",
     "Core/BluetoothConversationService.swift",
@@ -33,6 +36,7 @@ SOURCES = [
     "Features/SettingsView.swift",
     "Features/BluetoothRoutePickerView.swift",
     "Features/VideoAudioTranslationView.swift",
+    "Features/SystemAudioTranslationView.swift",
 ]
 
 PLIST = "App/Info.plist"
@@ -362,6 +366,7 @@ target_common = [
     ("TARGETED_DEVICE_FAMILY", '"1,2"'),
     # ONNX Runtime C API 桥接
     ("SWIFT_OBJC_BRIDGING_HEADER", '"RTranslatoriOS/Core/Bridge/RTranslatoriOS-Bridging-Header.h"'),
+    ("CODE_SIGN_ENTITLEMENTS", '"RTranslatoriOS/Resources/RTranslatoriOS.entitlements"'),
     ("HEADER_SEARCH_PATHS", '(\n\t\t\t\t\t"$(SRCROOT)/RTranslatoriOS/Core/Bridge",\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t)'),
     ("LIBRARY_SEARCH_PATHS", '(\n\t\t\t\t\t"$(SRCROOT)/ThirdParty/onnxruntime",\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t)'),
     ("OTHER_LDFLAGS", '(\n\t\t\t\t\t"-lonnxruntime",\n\t\t\t\t\t"-lc++",\n\t\t\t\t\t"-lz",\n\t\t\t\t\t"$(inherited)",\n\t\t\t\t)'),

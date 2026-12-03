@@ -72,7 +72,7 @@ final class ORTEnvironment {
 
     func makeSession(modelPath: String, threads: Int = 1) throws -> ORTSession {
         var options: OpaquePointer?
-        try check(api.pointee.CreateSessionOptions(&options), api: api)
+        try Self.check(api.pointee.CreateSessionOptions(&options), api: api)
         guard let options else { throw ORTError.apiUnavailable }
         defer { api.pointee.ReleaseSessionOptions(options) }
 
@@ -80,7 +80,7 @@ final class ORTEnvironment {
         api.pointee.SetIntraOpNumThreads(options, Int32(threads))
 
         var session: OpaquePointer?
-        try check(modelPath.withCString { path in
+        try Self.check(modelPath.withCString { path in
             api.pointee.CreateSession(envHandle, path, options, &session)
         }, api: api)
         guard let session else { throw ORTError.apiUnavailable }
@@ -199,7 +199,7 @@ final class ORTValue {
     private let backing: ORTBacking?
     private let ownsHandle: Bool
 
-    init(environment: ORTEnvironment, handle: OpaquePointer, backing: ORTBacking?, ownsHandle: Bool) {
+    fileprivate init(environment: ORTEnvironment, handle: OpaquePointer, backing: ORTBacking?, ownsHandle: Bool) {
         self.environment = environment
         self.handle = handle
         self.backing = backing

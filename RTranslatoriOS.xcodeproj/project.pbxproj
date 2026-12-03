@@ -21,6 +21,9 @@
 		014A1C9F78C9BBDF86E189A4 /* ORTRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */; };
 		A92F398FADB5DA07EFA4FDB3 /* SentencePieceTokenizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */; };
 		BECE4376FB579C076F5FCA23 /* NLLBTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */; };
+		6414B937BE63D4A583011797 /* SharedAudioRingBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */; };
+		B34FCDE6E34E9467A9665E30 /* DarwinNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */; };
+		C124068426205602FBD1A017 /* SystemAudioSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */; };
 		AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */; };
 		191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */; };
 		8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DAFD955149199CD954C042 /* BluetoothConversationService.swift */; };
@@ -30,6 +33,7 @@
 		B0F42008E425017DCA18DF60 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D66EEA143F0A3C63A8EF5FA /* SettingsView.swift */; };
 		0E09EB4418E561BB347292C5 /* BluetoothRoutePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFAA553091A0FB57D6F56EC7 /* BluetoothRoutePickerView.swift */; };
 		CA532A5D180D883FC6798179 /* VideoAudioTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */; };
+		08523101D933561F6E83D643 /* SystemAudioTranslationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55428D3DB67638ECE25AAE56 /* SystemAudioTranslationView.swift */; };
 		5DDBF56ADE2A3FA417AF0D28 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0DB7571B8334F5E7680A9B20 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -48,6 +52,9 @@
 		5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/ORTRuntime.swift"; sourceTree = "<group>"; };
 		442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/SentencePieceTokenizer.swift"; sourceTree = "<group>"; };
 		6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ORT/NLLBTranslator.swift"; sourceTree = "<group>"; };
+		356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SharedAudioRingBuffer.swift"; sourceTree = "<group>"; };
+		A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DarwinNotifications.swift"; sourceTree = "<group>"; };
+		7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudioSource.swift"; sourceTree = "<group>"; };
 		FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioRouteManager.swift"; sourceTree = "<group>"; };
 		3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoSpeechService.swift"; sourceTree = "<group>"; };
 		13DAFD955149199CD954C042 /* BluetoothConversationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothConversationService.swift"; sourceTree = "<group>"; };
@@ -57,6 +64,7 @@
 		3D66EEA143F0A3C63A8EF5FA /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsView.swift"; sourceTree = "<group>"; };
 		FFAA553091A0FB57D6F56EC7 /* BluetoothRoutePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothRoutePickerView.swift"; sourceTree = "<group>"; };
 		C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoAudioTranslationView.swift"; sourceTree = "<group>"; };
+		55428D3DB67638ECE25AAE56 /* SystemAudioTranslationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudioTranslationView.swift"; sourceTree = "<group>"; };
 		5E389DD53DECE08FA9D8E05A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App/Info.plist"; sourceTree = "<group>"; };
 		0DB7571B8334F5E7680A9B20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
 		6EAE056A08BF395F7E4982C0 /* RTranslatoriOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RTranslatoriOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -109,6 +117,9 @@
 				5107B10DEFF5BE4B8872297F /* ORTRuntime.swift */,
 				442A67F10ED2BA44E93B5B75 /* SentencePieceTokenizer.swift */,
 				6FFA8638B4B630DFC70EC73E /* NLLBTranslator.swift */,
+				356B26772B246E6729177727 /* SharedAudioRingBuffer.swift */,
+				A1B70991A347F70BDDFB8819 /* DarwinNotifications.swift */,
+				7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */,
 				FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */,
 				3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */,
 				13DAFD955149199CD954C042 /* BluetoothConversationService.swift */,
@@ -125,6 +136,7 @@
 				3D66EEA143F0A3C63A8EF5FA /* SettingsView.swift */,
 				FFAA553091A0FB57D6F56EC7 /* BluetoothRoutePickerView.swift */,
 				C68BFCBC75175EA43C36A407 /* VideoAudioTranslationView.swift */,
+				55428D3DB67638ECE25AAE56 /* SystemAudioTranslationView.swift */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -228,6 +240,9 @@
 				014A1C9F78C9BBDF86E189A4 /* ORTRuntime.swift in Sources */,
 				A92F398FADB5DA07EFA4FDB3 /* SentencePieceTokenizer.swift in Sources */,
 				BECE4376FB579C076F5FCA23 /* NLLBTranslator.swift in Sources */,
+				6414B937BE63D4A583011797 /* SharedAudioRingBuffer.swift in Sources */,
+				B34FCDE6E34E9467A9665E30 /* DarwinNotifications.swift in Sources */,
+				C124068426205602FBD1A017 /* SystemAudioSource.swift in Sources */,
 				AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */,
 				191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */,
 				8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */,
@@ -237,6 +252,7 @@
 				B0F42008E425017DCA18DF60 /* SettingsView.swift in Sources */,
 				0E09EB4418E561BB347292C5 /* BluetoothRoutePickerView.swift in Sources */,
 				CA532A5D180D883FC6798179 /* VideoAudioTranslationView.swift in Sources */,
+				08523101D933561F6E83D643 /* SystemAudioTranslationView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -316,6 +332,7 @@
 				SWIFT_VERSION = 5.10;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OBJC_BRIDGING_HEADER = "RTranslatoriOS/Core/Bridge/RTranslatoriOS-Bridging-Header.h";
+				CODE_SIGN_ENTITLEMENTS = "RTranslatoriOS/Resources/RTranslatoriOS.entitlements";
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/RTranslatoriOS/Core/Bridge",
 					"$(inherited)",
@@ -351,6 +368,7 @@
 				SWIFT_VERSION = 5.10;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				SWIFT_OBJC_BRIDGING_HEADER = "RTranslatoriOS/Core/Bridge/RTranslatoriOS-Bridging-Header.h";
+				CODE_SIGN_ENTITLEMENTS = "RTranslatoriOS/Resources/RTranslatoriOS.entitlements";
 				HEADER_SEARCH_PATHS = (
 					"$(SRCROOT)/RTranslatoriOS/Core/Bridge",
 					"$(inherited)",
