@@ -5,6 +5,7 @@ import Speech
 enum CaptureMode: String {
     case streaming = "实时"
     case segmented = "分段"
+    case capture = "采集"
 }
 
 enum SpeechServiceError: LocalizedError {
@@ -25,9 +26,9 @@ enum SpeechServiceError: LocalizedError {
         case .alreadyListening:
             return "已经在聆听中。"
         case .engineStartFailed(let details):
-            var lines = ["麦克风启动失败，实时通道和分段兜底都没起来："]
+            var lines = ["麦克风启动失败，实时 / 分段 / 采集三条通道都没起来："]
             lines.append(contentsOf: details.map { "· " + $0 })
-            lines.append("点下面的「麦克风自检」跑一遍四层检测（权限 / 会话 / AudioQueue / RemoteIO），报告可以直接复制。")
+            lines.append("点下面的「麦克风自检」跑一遍五层检测（权限 / 会话 / AudioQueue / RemoteIO / AVCapture），报告可以直接复制。")
             return lines.joined(separator: "\n")
         }
     }
@@ -101,6 +102,10 @@ final class SpeechRecognitionService: ObservableObject {
     private var segmentIndex = 0
     private let chunkSeconds: TimeInterval = 4
 
+    // 采集兜底（AVCaptureSession）
+    private var captureRecorder: CaptureAudioRecorder?
+    private var captureTimer: Timer?
+
     /// 全 App 只允许一个识别实例持有麦克风。
     /// 「对讲机」和「系统音频 → 麦克风外放」各有一个实例，两个 AVAudioEngine 同时抢输入时，
     /// 后启动的那个会直接报 `'!rec'`——看着像系统问题，其实是自己占了自己。
@@ -150,25 +155,33 @@ final class SpeechRecognitionService: ObservableObject {
             captureMode = .streaming
             statusText = "正在聆听（实时）"
         } catch {
-            // 实时通道全挂：退到 AVAudioRecorder 分段模式，别让整个功能不可用
+            // 实时通道全挂：先退到 AVAudioRecorder 分段模式
             fallbackAttempted = true
             do {
                 try await startSegmented(recognizer: recognizer)
                 captureMode = .segmented
                 statusText = "正在聆听（分段模式：每 \(Int(chunkSeconds)) 秒一句）"
             } catch {
-                wantsListening = false
-                Self.activeInstance = nil
                 let segmentNote = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 failures.append("分段兜底：\(segmentNote)")
-                // RemoteIO 和 AudioQueue 同时被拒，说明是系统层拒绝本进程开麦，
-                // 再把「换一套配置」当作解法就是误导。
-                if error is SegmentError {
-                    failures.append("结论：两条录音链路（RemoteIO / AudioQueue）一起被拒，"
-                        + "系统层面不允许本进程开麦。点下面的「麦克风自检」看四层结果。")
+
+                // AudioQueue 也挂：最后试 AVCaptureSession。
+                // 它走媒体采集服务，不经过 AVAudioSession 的 RemoteIO / AudioQueue 启动路径，
+                // 前两条被系统拒绝时这一条往往还能用。
+                do {
+                    try await startCapture()
+                    captureMode = .capture
+                    statusText = "正在聆听（采集模式：每 \(Int(chunkSeconds)) 秒一句）"
+                } catch {
+                    wantsListening = false
+                    Self.activeInstance = nil
+                    let captureNote = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    failures.append("采集兜底：\(captureNote)")
+                    failures.append("结论：三条录音链路（RemoteIO / AudioQueue / AVCapture）全被拒。"
+                        + "点「麦克风自检」看五层结果。")
+                    lastStartFailure = failures.joined(separator: "\n")
+                    throw SpeechServiceError.engineStartFailed(failures)
                 }
-                lastStartFailure = failures.joined(separator: "\n")
-                throw SpeechServiceError.engineStartFailed(failures)
             }
         }
 
@@ -186,6 +199,7 @@ final class SpeechRecognitionService: ObservableObject {
         requestBox.set(nil)
         teardownAudio()
         stopSegmented()
+        stopCapture()
         AudioSessionController.shared.deactivate()
         statusText = "已停止"
     }
@@ -203,11 +217,13 @@ final class SpeechRecognitionService: ObservableObject {
 
     private var captureModeText: String {
         if isListening {
-            return captureMode == .streaming
-                ? "实时（AVAudioEngine）"
-                : "分段（AVAudioRecorder，每 \(Int(chunkSeconds)) 秒一段）"
+            switch captureMode {
+            case .streaming: return "实时（AVAudioEngine）"
+            case .segmented: return "分段（AVAudioRecorder，每 \(Int(chunkSeconds)) 秒一段）"
+            case .capture: return "采集（AVCaptureSession，每 \(Int(chunkSeconds)) 秒一段）"
+            }
         }
-        if fallbackAttempted { return "实时通道失败，分段兜底也失败（当前未采集）" }
+        if fallbackAttempted { return "实时 / 分段 / 采集三条通道都失败（当前未采集）" }
         return "未启动"
     }
 
@@ -502,6 +518,88 @@ final class SpeechRecognitionService: ObservableObject {
                 return "分段通道拿不到输入路由（\(snapshot)）。"
             case .noSamples(let currentTime):
                 return "AVAudioRecorder 能创建但录不到声音（\(String(format: "%.2f", currentTime)) 秒）：麦克风可能真的被别的进程占着。"
+            }
+        }
+    }
+
+    // MARK: - 采集兜底（AVCaptureSession）
+
+    /// 前两条音频 IO 链路都被拒时的最后一条通道。
+    /// AVCaptureSession 走媒体采集服务，不用 AVAudioSession 的 IO 启动路径，
+    /// 所以 `record()=false` + `engine.start()='!rec'` 时它往往仍能拿到采样。
+    private func startCapture() async throws {
+        // 分段兜底失败时会话可能还激活着，会和采集抢硬件
+        AudioSessionController.shared.deactivate()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+
+        let recorder = CaptureAudioRecorder()
+        do {
+            try recorder.start()
+        } catch {
+            throw CaptureFallbackError.cannotStart(error.localizedDescription)
+        }
+        // 0.6 秒确认真的在出采样，别把「能 startRunning 但录不到」当成功
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        let count = recorder.sampleCount()
+        guard count >= 2_400 else {
+            recorder.stop()
+            throw CaptureFallbackError.noSamples(count: count)
+        }
+
+        captureRecorder = recorder
+        scheduleCaptureTimer()
+    }
+
+    private func scheduleCaptureTimer() {
+        captureTimer?.invalidate()
+        captureTimer = Timer.scheduledTimer(withTimeInterval: chunkSeconds, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let recognizer = self.recognizer else { return }
+                self.rotateCapture(with: recognizer)
+            }
+        }
+    }
+
+    private func rotateCapture(with recognizer: SFSpeechRecognizer) {
+        guard wantsListening else { return }
+        // 上一段结束时没接上：这一 tick 先尝试重开，别让采集永久停住
+        if captureRecorder == nil {
+            let retry = CaptureAudioRecorder()
+            if (try? retry.start()) != nil { captureRecorder = retry }
+            return
+        }
+        guard let current = captureRecorder else { return }
+
+        let samples = current.stop()
+        segmentIndex += 1
+        let url = segmentedDirectory().appendingPathComponent(String(format: "cap-%03d.wav", segmentIndex))
+        if samples.count > 1_600 {
+            try? CaptureAudioRecorder.writeWAV(samples, to: url)
+            recognizeSegment(url, with: recognizer)
+        }
+
+        // 立刻接上下一段；起不来就等下一次 tick 再试，而不是整个功能停掉
+        let next = CaptureAudioRecorder()
+        captureRecorder = (try? next.start()) != nil ? next : nil
+    }
+
+    private func stopCapture() {
+        captureTimer?.invalidate()
+        captureTimer = nil
+        _ = captureRecorder?.stop()
+        captureRecorder = nil
+    }
+
+    enum CaptureFallbackError: LocalizedError {
+        case cannotStart(String)
+        case noSamples(count: Int)
+
+        var errorDescription: String? {
+            switch self {
+            case .cannotStart(let detail):
+                return "AVCaptureSession 起不来（\(detail)）：媒体采集服务也拒绝了这个进程。"
+            case .noSamples(let count):
+                return "AVCaptureSession 能运行但 0.6 秒只拿到 \(count) 个采样：麦克风硬件没有被真正打开。"
             }
         }
     }

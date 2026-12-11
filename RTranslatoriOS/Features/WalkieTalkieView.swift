@@ -92,6 +92,12 @@ struct WalkieTalkieView: View {
                                 .foregroundStyle(.orange)
                         }
 
+                        if speech.isListening, speech.captureMode == .capture {
+                            Text("当前是采集模式（AVCaptureSession）：绕开音频会话 IO，每 4 秒识别一句，译文晚 4–6 秒。")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
+
                         if errorMessage != nil, !speech.isListening {
                             Button("重新尝试启动") {
                                 Task { await toggleListening() }
@@ -135,7 +141,7 @@ struct WalkieTalkieView: View {
                         Button {
                             Task { await speech.runSelfCheck() }
                         } label: {
-                            Label(speech.isSelfChecking ? "正在自检…" : "麦克风自检（四层）", systemImage: "waveform.badge.mic")
+                            Label(speech.isSelfChecking ? "正在自检…" : "麦克风自检（五层）", systemImage: "waveform.badge.mic")
                         }
                         .disabled(speech.isSelfChecking)
 

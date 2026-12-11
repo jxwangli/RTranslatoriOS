@@ -33,6 +33,7 @@
 		C124068426205602FBD1A017 /* SystemAudioSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */; };
 		709498D1BDBD13FC7F866531 /* AudioSessionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26CA6346BD32E104CE3D3AA6 /* AudioSessionController.swift */; };
 		74615701FBA8D670422A4004 /* MicSelfCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46DEDCE298FB0D79CA9BB69E /* MicSelfCheck.swift */; };
+		D15BB21B95928E267B436772 /* CaptureAudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70809F36A401A39C0FFA3F2 /* CaptureAudioRecorder.swift */; };
 		AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */; };
 		191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */; };
 		8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DAFD955149199CD954C042 /* BluetoothConversationService.swift */; };
@@ -78,6 +79,7 @@
 		7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SystemAudio/SystemAudioSource.swift"; sourceTree = "<group>"; };
 		26CA6346BD32E104CE3D3AA6 /* AudioSessionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioSessionController.swift"; sourceTree = "<group>"; };
 		46DEDCE298FB0D79CA9BB69E /* MicSelfCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MicSelfCheck.swift"; sourceTree = "<group>"; };
+		F70809F36A401A39C0FFA3F2 /* CaptureAudioRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CaptureAudioRecorder.swift"; sourceTree = "<group>"; };
 		FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AudioRouteManager.swift"; sourceTree = "<group>"; };
 		3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VideoSpeechService.swift"; sourceTree = "<group>"; };
 		13DAFD955149199CD954C042 /* BluetoothConversationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BluetoothConversationService.swift"; sourceTree = "<group>"; };
@@ -165,6 +167,7 @@
 				7866238B6E0056CD7DC1B8EA /* SystemAudioSource.swift */,
 				26CA6346BD32E104CE3D3AA6 /* AudioSessionController.swift */,
 				46DEDCE298FB0D79CA9BB69E /* MicSelfCheck.swift */,
+				F70809F36A401A39C0FFA3F2 /* CaptureAudioRecorder.swift */,
 				FBB3CAD400FBE195E7C7D0FF /* AudioRouteManager.swift */,
 				3233F6A212DE58F82A9782A4 /* VideoSpeechService.swift */,
 				13DAFD955149199CD954C042 /* BluetoothConversationService.swift */,
@@ -372,6 +375,7 @@
 				C124068426205602FBD1A017 /* SystemAudioSource.swift in Sources */,
 				709498D1BDBD13FC7F866531 /* AudioSessionController.swift in Sources */,
 				74615701FBA8D670422A4004 /* MicSelfCheck.swift in Sources */,
+				D15BB21B95928E267B436772 /* CaptureAudioRecorder.swift in Sources */,
 				AE3AD1DFBC182D6BECB6F784 /* AudioRouteManager.swift in Sources */,
 				191E8EA371C6D0A58F9B0D93 /* VideoSpeechService.swift in Sources */,
 				8D23977292A0A022ACACC05E /* BluetoothConversationService.swift in Sources */,

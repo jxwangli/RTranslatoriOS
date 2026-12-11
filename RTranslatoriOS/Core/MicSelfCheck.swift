@@ -35,7 +35,7 @@ enum MicSelfCheck {
         let audioGranted = AVAudioApplication.shared.recordPermission == .granted
         let audioPermText = permissionText()
         let capturePerm = AVCaptureDevice.authorizationStatus(for: .audio)
-        lines.append("[1/4] 权限")
+        lines.append("[1/5] 权限")
         lines.append("  AVAudioApplication.recordPermission = \(audioPermText)")
         lines.append("  AVCaptureDevice.authorizationStatus(.audio) = \(text(capturePerm))")
         let permissionMismatch = audioGranted != (capturePerm == .authorized)
@@ -48,7 +48,7 @@ enum MicSelfCheck {
         let session = AVAudioSession.sharedInstance()
         var routeOK = false
         lines.append("")
-        lines.append("[2/4] 会话激活（record / measurement）")
+        lines.append("[2/5] 会话激活（record / measurement）")
         do {
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
             try? await Task.sleep(nanoseconds: 80_000_000)
@@ -71,7 +71,7 @@ enum MicSelfCheck {
         // record() 返回 false 也可能是「要求的采样率/格式不被当前输入设备接受」，
         // 不只是「别人占着麦」。所以把原生格式也试一遍，彻底分开这两种情况。
         lines.append("")
-        lines.append("[3/4] AudioQueue 通道（AVAudioRecorder）")
+        lines.append("[3/5] AudioQueue 通道（AVAudioRecorder）")
         let nativeRate = session.sampleRate > 0 ? session.sampleRate : 48_000
         let nativeChannels = max(1, session.inputNumberOfChannels)
         let variants: [(String, [String: Any], String)] = [
@@ -125,7 +125,7 @@ enum MicSelfCheck {
 
         // MARK: 4 RemoteIO 通道
         lines.append("")
-        lines.append("[4/4] RemoteIO 通道（AVAudioEngine）")
+        lines.append("[4/5] RemoteIO 通道（AVAudioEngine）")
         var engineOK = false
         let engine = AVAudioEngine()
         let input = engine.inputNode
@@ -141,14 +141,36 @@ enum MicSelfCheck {
             lines.append("  失败：\(AudioSessionController.describe(error)) \(code(error))")
         }
 
+        // MARK: 5 AVCapture 通道 —— 唯一不经过 AVAudioSession IO 启动路径的链路
+        // 先放掉上面激活的 record 会话，否则它会和采集会话抢同一个硬件。
+        session.stopAndRelease()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        lines.append("")
+        lines.append("[5/5] AVCaptureSession 通道（媒体采集服务，独立于上面两条）")
+        var captureOK = false
+        do {
+            let capture = CaptureAudioRecorder()
+            try capture.start()
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            let count = capture.stop().count
+            captureOK = count >= 3_200 // 0.8 秒 @16kHz，至少 0.2 秒有效样本
+            lines.append("  startRunning 成功 · 0.8s 收到 \(count) 个 16k 采样（约 \(String(format: "%.2f", Double(count) / 16_000.0)) 秒）")
+        } catch {
+            lines.append("  失败：\(error.localizedDescription)")
+        }
+
         session.stopAndRelease()
 
         // MARK: 结论
         lines.append("")
         lines.append("==== 结论 ====")
-        lines.append("权限=\(audioPermText) · 路由=\(routeOK ? "有" : "无") · AudioQueue=\(queueOK ? "通" : "拒") · RemoteIO=\(engineOK ? "通" : "拒")")
+        lines.append("权限=\(audioPermText) · 路由=\(routeOK ? "有" : "无") · AudioQueue=\(queueOK ? "通" : "拒") · RemoteIO=\(engineOK ? "通" : "拒") · AVCapture=\(captureOK ? "通" : "拒")")
         if engineOK || queueOK {
-            lines.append("→ 至少有一条通道能开麦，功能可用（走不通的那条会被自动跳过）。")
+            lines.append("→ 至少有一条音频 IO 通道能开麦，功能可用（走不通的那条会被自动跳过）。")
+        } else if captureOK {
+            lines.append("→ 两条音频 IO 链路都被拒，但 AVCaptureSession 能录到声音：")
+            lines.append("  硬件和系统都正常，问题只在 App 的音频会话 IO；对讲机会自动切到「采集模式」，功能可用。")
+            lines.append("  这条结论同时说明权限、蓝牙、语音控制都不是原因，不用再逐项折腾设置。")
         } else if routeOK {
             lines.append("→ 路由和权限都正常，但两条录音链路一起被拒：这是系统层面拒绝本进程开麦，不是 App 配置问题。")
             lines.append("   按顺序处理：")

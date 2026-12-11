@@ -111,11 +111,12 @@ RTranslatoriOS/
 
 现在的处理（`Core/AudioSessionController.swift` + `Core/SpeechRecognitionService.swift` + `Core/MicSelfCheck.swift`）：
 
-- **内置四层自检**（对讲机页「麦克风自检（四层）」）：权限（`AVAudioApplication.recordPermission` 与 `AVCaptureDevice.authorizationStatus(.audio)` 必须一致）→ 会话激活与路由 → AudioQueue 探测（`prepareToRecord` + `record()` + 0.7 秒后的 `currentTime`）→ RemoteIO 探测（新 `AVAudioEngine.start()`）。报告可直接复制，结论会直接写「是配置问题还是系统层拒绝」。
+- **内置五层自检**（对讲机页「麦克风自检（五层）」）：权限（`AVAudioApplication.recordPermission` 与 `AVCaptureDevice.authorizationStatus(.audio)` 必须一致）→ 会话激活与路由 → AudioQueue 探测（三种采样格式：`prepareToRecord` + `record()` + 0.7 秒后的 `currentTime`）→ RemoteIO 探测（新 `AVAudioEngine.start()`）→ **AVCaptureSession 探测**（`Core/CaptureAudioRecorder.swift`，走媒体采集服务，独立于上面两条音频 IO）。报告可直接复制，结论会直接写「哪几层通、哪几层被拒」。
 - 启动顺序：激活 → 等路由（≤1 秒，顺带把内置麦克风设为首选）→ 启引擎；**第一次尝试不先 `setActive(false)`**（没东西要释放，反而会打乱刚建好的路由），只有重试才「先松手」。
 - 引擎启动单独重试 3 次，每次间隔 250ms 且换新引擎（失败过的引擎会一直停在坏状态）；`outputFormat` 为 0 声道时退回 `inputFormat`。
 - 5 套配置依次尝试：`playAndRecord/voiceChat[allowBluetooth]` → `playAndRecord/default[allowBluetooth,allowBluetoothA2DP]` → `playAndRecord/voiceChat[]` → `playAndRecord/default[]` → `record/measurement[]`。
 - **实时通道全线失败时自动切「分段模式」**：改用 `AVAudioRecorder` 每 4 秒录一段、整段识别（`SFSpeechURLRecognitionRequest`）。这条链路走 AudioQueue，不经过 RemoteIO，是真正独立的第二条通道，代价是译文晚 4–6 秒。分段通道会把 `prepareToRecord() == false`（App 侧参数问题）和 `record() == false`（系统拒绝）分开报，并且 PCM `.wav` 失败后自动换 AAC `.m4a` 再试。
+- **分段也失败时再切「采集模式」**（第三条通道）：用 `AVCaptureSession` + `AVCaptureAudioDataOutput` 采集麦克风，样本解成 16kHz 单声道 Float32 后写成 WAV，仍走 `SFSpeechURLRecognitionRequest` 整段识别。它经过媒体采集服务与 `AVCaptureDevice` 授权，**不经过 AVAudioSession 的 RemoteIO / AudioQueue 启动路径**——上面两条同时被系统拒绝时，这一条往往仍能拿到声音。界面会显示橙色「采集模式」提示。
 - 全 App 只允许一个识别实例持有麦克风，新页面启动前会先把旧的停掉。
 - 失败时每一套配置都附「当时的现场快照」（输入路由 / 可用输入 / 入路数 / 采样率），加展开「诊断信息」：类别、模式、选项、路由、权限、是否静音、是否有别的音频在播——截图即可定位。界面还会固定显示一份「排查顺序」清单。
 - 顺带修掉的两个「用着用着就断」：来电/其他 App 打断结束后自动重连麦克风，蓝牙耳机接入导致引擎重建后自动恢复；单次识别约 1 分钟上限，到点自动续接，不用再点一次「开始聆听」。
