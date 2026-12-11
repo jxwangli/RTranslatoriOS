@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import UIKit
+import CallKit
 
 /// 麦克风「到底卡在哪一层」的现场自检。
 ///
@@ -26,6 +27,8 @@ enum MicSelfCheck {
         lines.append("设备：\(deviceModel()) · iOS \(UIDevice.current.systemVersion)")
         lines.append("Bundle：\(Bundle.main.bundleIdentifier ?? "?")")
         lines.append("前台：\(UIApplication.shared.applicationState == .active ? "是" : "否（必须在前台才能录）")")
+        lines.append("正在进行的通话：\(activeCallText())")
+        lines.append("输入被静音：\(AVAudioApplication.shared.isInputMuted ? "是" : "否")")
         lines.append("")
 
         // MARK: 1 权限 —— 两条 API 的结果必须一致
@@ -65,35 +68,60 @@ enum MicSelfCheck {
         }
 
         // MARK: 3 AudioQueue 通道
+        // record() 返回 false 也可能是「要求的采样率/格式不被当前输入设备接受」，
+        // 不只是「别人占着麦」。所以把原生格式也试一遍，彻底分开这两种情况。
         lines.append("")
         lines.append("[3/4] AudioQueue 通道（AVAudioRecorder）")
-        var queueOK = false
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rtr-miccheck.wav")
-        try? FileManager.default.removeItem(at: url)
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatLinearPCM),
-            AVSampleRateKey: 16_000.0,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-            AVLinearPCMIsBigEndianKey: false,
+        let nativeRate = session.sampleRate > 0 ? session.sampleRate : 48_000
+        let nativeChannels = max(1, session.inputNumberOfChannels)
+        let variants: [(String, [String: Any], String)] = [
+            ("16k/单声道 PCM", [
+                AVFormatIDKey: Int(kAudioFormatLinearPCM),
+                AVSampleRateKey: 16_000.0,
+                AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+            ], "wav"),
+            ("原生 \(Int(nativeRate))Hz/\(nativeChannels)路 PCM", [
+                AVFormatIDKey: Int(kAudioFormatLinearPCM),
+                AVSampleRateKey: nativeRate,
+                AVNumberOfChannelsKey: nativeChannels,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+            ], "wav"),
+            ("原生 \(Int(nativeRate))Hz/\(nativeChannels)路 AAC", [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: nativeRate,
+                AVNumberOfChannelsKey: nativeChannels,
+                AVEncoderBitRateKey: 64_000,
+            ], "m4a"),
         ]
-        do {
-            let recorder = try AVAudioRecorder(url: url, settings: settings)
-            let prepared = recorder.prepareToRecord()
-            let started = recorder.record()
-            lines.append("  prepareToRecord=\(prepared) · record()=\(started)")
-            if started {
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                let time = recorder.currentTime
-                lines.append("  0.7 秒后 currentTime=\(String(format: "%.2f", time))")
-                queueOK = time > 0.05
-                recorder.stop()
+        var queueOK = false
+        for (index, variant) in variants.enumerated() {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("rtr-miccheck-\(index).\(variant.2)")
+            try? FileManager.default.removeItem(at: url)
+            do {
+                let recorder = try AVAudioRecorder(url: url, settings: variant.1)
+                let prepared = recorder.prepareToRecord()
+                let started = recorder.record()
+                var line = "  \(variant.0)：prepare=\(prepared) · record=\(started)"
+                if started {
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    let time = recorder.currentTime
+                    line += " · 0.7s 后 \(String(format: "%.2f", time))s"
+                    if time > 0.05 { queueOK = true }
+                    recorder.stop()
+                }
+                lines.append(line)
+            } catch {
+                lines.append("  \(variant.0)：创建失败 \(error.localizedDescription) \(code(error))")
             }
-        } catch {
-            lines.append("  创建失败：\(error.localizedDescription) \(code(error))")
+            try? FileManager.default.removeItem(at: url)
+            try? await Task.sleep(nanoseconds: 150_000_000)
         }
-        try? FileManager.default.removeItem(at: url)
 
         // MARK: 4 RemoteIO 通道
         lines.append("")
@@ -126,10 +154,14 @@ enum MicSelfCheck {
             lines.append("   按顺序处理：")
             lines.append("   1. 设置 → 辅助功能 → 语音控制：关掉（它会一直占着麦克风）")
             lines.append("   2. 设置 → 辅助功能 → 声音识别：关掉（同上）")
-            lines.append("   3. 控制中心确认没有在录屏/直播；没有通话、会议、微信语音在后台")
-            lines.append("   4. 设置 → 隐私与安全性 → 麦克风 → RTranslator 关掉再打开（清掉这份授权记录）")
-            lines.append("   5. 还不行：设置 → 通用 → 传输或还原 iPhone → 还原 → 还原位置与隐私，然后重开 App 重新允许")
-            lines.append("   6. 最后再重启手机（CoreAudio 卡死的状态只有重启能清）")
+            lines.append("   3. 把蓝牙彻底关掉再试：HFP 耳机可能一直占着一路输入")
+            lines.append("   4. 控制中心确认没有在录屏/直播；没有通话、会议、微信语音在后台")
+            lines.append("   5. 设置 → 屏幕使用时间 → 内容与隐私限制 → 隐私 → 麦克风：确认没设为「不允许」")
+            lines.append("   6. 设置 → 隐私与安全性 → 麦克风 → RTranslator 关掉再打开（清掉这份授权记录）")
+            lines.append("   7. 还不行：设置 → 通用 → 传输或还原 iPhone → 还原 → 还原位置与隐私，然后重开 App 重新允许")
+            lines.append("   8. 最后再重启手机（CoreAudio 卡死的状态只有重启能清）")
+            lines.append("")
+            lines.append("   另外：对讲机页的「改用键盘听写」不经过本 App 麦克风，可以先用来保证翻译能用。")
         } else {
             lines.append("→ 会话连输入路由都没拿到：先把别的音频 App 全部退出，再点一次自检。")
         }
@@ -137,6 +169,12 @@ enum MicSelfCheck {
     }
 
     // MARK: - 小工具
+
+    private static func activeCallText() -> String {
+        let observer = CXCallObserver()
+        let live = observer.calls.filter { !$0.hasEnded }
+        return live.isEmpty ? "无" : "\(live.count) 通（正在占用麦克风）"
+    }
 
     private static func permissionText() -> String {
         switch AVAudioApplication.shared.recordPermission {

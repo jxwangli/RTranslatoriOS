@@ -102,8 +102,12 @@ RTranslatoriOS/
 真机上抓到过一次完整的现场，值得记住：5 套类别全报同一个错，但每一套失败时的快照都是「输入路由=MicrophoneBuiltIn / 可用输入=MicrophoneBuiltIn / 入 1 路 / 48000Hz」，而且**分段兜底的 `AVAudioRecorder.record()` 也返回 false**。RemoteIO（AudioUnit）和 AudioQueue 是两类不同的录音客户端，能被同时拒掉只剩一种解释：**系统层拒绝了这个进程开麦**，这时候再换类别、再等路由都没用。常见来源：
 
 1. 设置 → 辅助功能 → **语音控制** 或 **声音识别** 开着（这两项会长期占住麦克风，第三方 App 一律 `'!rec'`）；
-2. 控制中心正在录屏/直播，或后台有通话、会议、微信语音；
-3. 重签安装后 TCC 里的授权记录与当前签名对不上（界面显示「已允许」，底层按未授权处理）——`设置 → 隐私与安全性 → 麦克风 → 关掉再打开` 能清掉这份记录，最彻底是 `通用 → 传输或还原 iPhone → 还原 → 还原位置与隐私`。
+2. 蓝牙耳机处在 HFP（通话）档，系统把唯一一路输入留给了它；
+3. 控制中心正在录屏/直播，或后台有通话、会议、微信语音；
+4. 屏幕使用时间 → 内容与隐私限制 → 隐私 → 麦克风被设成「不允许」；
+5. 重签安装后 TCC 里的授权记录与当前签名对不上（界面显示「已允许」，底层按未授权处理）——`设置 → 隐私与安全性 → 麦克风 → 关掉再打开` 能清掉这份记录，最彻底是 `通用 → 传输或还原 iPhone → 还原 → 还原位置与隐私`。
+
+**自检报告怎么读**：如果第 1 层里 `recordPermission = granted` 且 `authorizationStatus = authorized` 两条一致，就可以直接排除第 5 条（TCC/签名问题）；如果第 2 层 `setCategory + setActive 成功`、路由和通道数都正常，就排除「路由没就位」。这时候第 3 层 `prepare=true / record=false` 加第 4 层 `'!rec'` 同时出现，基本可以定死是上面 1–4 条之一在占麦。自检还会打印「正在进行的通话」（CallKit）以及原生采样率下的录音结果，用来区分格式不兼容和硬占用。
 
 现在的处理（`Core/AudioSessionController.swift` + `Core/SpeechRecognitionService.swift` + `Core/MicSelfCheck.swift`）：
 
