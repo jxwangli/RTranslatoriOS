@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @MainActor
 struct WalkieTalkieView: View {
@@ -14,6 +15,11 @@ struct WalkieTalkieView: View {
     @State private var errorMessage: String?
     @State private var isStarting = false
     @State private var showDiagnostics = false
+    /// 系统键盘听写：识别由键盘进程完成，本 App 只拿文本，完全不碰麦克风。
+    /// 这是「系统拒绝本 App 开麦」时仍能完成对讲翻译的最后一条通道。
+    @State private var useDictation = false
+    @State private var dictatedText = ""
+    @State private var pendingTranslate: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -41,32 +47,65 @@ struct WalkieTalkieView: View {
                 }
 
                 Section {
-                    Button {
-                        Task { await toggleListening() }
-                    } label: {
-                        Label(
-                            isStarting ? "正在启动…" : (speech.isListening ? "停止聆听" : "开始聆听"),
-                            systemImage: speech.isListening ? "stop.circle.fill" : "mic.circle.fill"
-                        )
-                        .font(.headline)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
-                    .disabled(isStarting)
+                    if useDictation {
+                        Label("键盘听写模式", systemImage: "keyboard.mic")
+                            .font(.headline)
 
-                    Text(statusLine)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        TextField("点键盘上的麦克风按钮说话，识别出的文字会出现在这里", text: $dictatedText, axis: .vertical)
+                            .textFieldStyle(.roundedBorder)
+                            .lineLimit(3...6)
 
-                    if speech.isListening, speech.captureMode == .segmented {
-                        Text("当前是分段模式：每 4 秒识别一句，译文比说话晚 4–6 秒。")
+                        HStack {
+                            Button("清空文字") { dictatedText = "" }
+                            Spacer()
+                            Button("关闭听写模式") {
+                                useDictation = false
+                                dictatedText = ""
+                            }
+                        }
+                        .buttonStyle(.bordered)
+
+                        Text("听写由系统键盘进程完成，本 App 只接收文字、不碰麦克风。系统层面拒绝本 App 开麦时，这条路通常仍可用。")
                             .font(.caption2)
                             .foregroundStyle(.orange)
-                    }
-
-                    if errorMessage != nil, !speech.isListening {
-                        Button("重新尝试启动") {
+                    } else {
+                        Button {
                             Task { await toggleListening() }
+                        } label: {
+                            Label(
+                                isStarting ? "正在启动…" : (speech.isListening ? "停止聆听" : "开始聆听"),
+                                systemImage: speech.isListening ? "stop.circle.fill" : "mic.circle.fill"
+                            )
+                            .font(.headline)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity)
+                        .disabled(isStarting)
+
+                        Text(statusLine)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        if speech.isListening, speech.captureMode == .segmented {
+                            Text("当前是分段模式：每 4 秒识别一句，译文比说话晚 4–6 秒。")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
+
+                        if errorMessage != nil, !speech.isListening {
+                            Button("重新尝试启动") {
+                                Task { await toggleListening() }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+
+                        Button {
+                            speech.stop()
+                            pendingTranslate?.cancel()
+                            errorMessage = nil
+                            useDictation = true
+                        } label: {
+                            Label("改用键盘听写（绕过本 App 麦克风）", systemImage: "keyboard.mic")
                         }
                         .buttonStyle(.bordered)
                     }
@@ -104,12 +143,16 @@ struct WalkieTalkieView: View {
                             Text(report)
                                 .font(.caption2.monospaced())
                                 .textSelection(.enabled)
+                            Button("复制自检报告") { UIPasteboard.general.string = report }
+                                .buttonStyle(.bordered)
                         }
 
                         DisclosureGroup("诊断信息（出问题时可截图给开发者）", isExpanded: $showDiagnostics) {
                             Text(speech.diagnosticsText)
                                 .font(.caption2.monospaced())
                                 .textSelection(.enabled)
+                            Button("复制诊断信息") { UIPasteboard.general.string = speech.diagnosticsText }
+                                .buttonStyle(.bordered)
                         }
                     } header: {
                         Text("错误")
@@ -132,9 +175,23 @@ struct WalkieTalkieView: View {
                 await speech.requestAuthorization()
             }
             .onChange(of: speech.transcript) { _, newValue in
+                guard !useDictation else { return }
                 heardText = newValue
                 guard !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
                 Task { await translate(newValue) }
+            }
+            .onChange(of: dictatedText) { _, newValue in
+                guard useDictation else { return }
+                heardText = newValue
+                pendingTranslate?.cancel()
+                pendingTranslate = Task {
+                    // 听写会一段一段往里塞字，等停顿 0.4 秒再翻，省掉逐字请求
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    guard !Task.isCancelled else { return }
+                    let text = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { return }
+                    await translate(text)
+                }
             }
             .onChange(of: speech.lastErrorText) { _, newValue in
                 guard let newValue else { return }
@@ -144,6 +201,7 @@ struct WalkieTalkieView: View {
     }
 
     private var statusLine: String {
+        if useDictation { return "键盘听写模式：点输入框右侧的麦克风键说话" }
         if isStarting { return "正在启动麦克风…" }
         if errorMessage != nil, !speech.isListening { return "启动失败" }
         return speech.statusText
