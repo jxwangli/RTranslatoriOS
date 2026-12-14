@@ -118,9 +118,12 @@ final class CaptureAudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBuffer
 
         if isNonInterleaved {
             // 每个 AudioBuffer 是一个独立通道，逐帧混合。
-            // 用 mBuffers.0 直接取地址，避免手写结构体偏移（AudioBuffer 含指针，对齐不是 4 字节）。
-            let channelCount = min(channels, Int(bufferList.mNumberBuffers))
-            let buffers = withUnsafeMutablePointer(to: &bufferList.mBuffers.0) { pointer in
+            // Swift 里 mBuffers 直接就是 AudioBuffer（不是元组），取它的地址即可，
+            // 避免手写结构体偏移（AudioBuffer 含指针，对齐不是 4 字节）。
+            // bufferList 只按单个 AudioBuffer 的空间取得，最多安全访问 1 个；
+            // 内置麦克风本身就是单声道，钳到 1 不会丢信息，也避免越界。
+            let channelCount = min(channels, Int(bufferList.mNumberBuffers), 1)
+            let buffers = withUnsafeMutablePointer(to: &bufferList.mBuffers) { pointer in
                 UnsafeMutableBufferPointer(start: pointer, count: channelCount)
             }
             for frame in 0..<frames {
